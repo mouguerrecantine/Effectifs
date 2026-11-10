@@ -51,6 +51,9 @@ js/grille.js             grille de saisie type tableur (autosave, totaux live, c
 js/ui.js                 h() (création DOM sûre), icônes SVG, toasts, countUp, confirm
 js/maj.js                enregistre sw.js + vérifie version.json (5 min, focus) → recharge si nouvelle version
 js/sauvegarde.js         sauvegardes serveur (auto 30 j, historique 1 an, restauration) + copie locale JSON (option)
+js/tableaux.js           tableaux du bilan (partagés : écran, export Excel, rapport PDF)
+js/rapport.js            rapport PDF A4 paysage (5 pages) : construit une div .rapport puis window.print()
+css/rapport.css          mise en page du rapport (@page A4 landscape, couleurs papier)
 js/views/*.js            une page = un module exportant render(page, ctx)
 firestore.rules          règles de sécurité à coller dans la console (UID à remplacer)
 outils/extraire_excel.py conversion du .xlsm → donnees-initiales.json (importable)
@@ -101,7 +104,12 @@ Barre latérale (Tableau de bord, Bilan annuel | Saisie : Repas & goûters, Merc
 4. **Mercredis** — idem, uniquement les mercredis.
 5. **Vacances** — pastilles de période ; 1re fois : saisir début/fin → la grille des jours ouvrés se crée ; « Modifier les dates ».
 6. **Bilan annuel** — onglets Repas / Goûters / Mercredis / Vacances (tableaux mois par mois ou par période + totaux),
-   **Exporter Excel** (Synthèse + 4 feuilles), **Imprimer / PDF** (CSS d'impression : toutes les sections).
+   **Exporter Excel** (Synthèse + 4 feuilles), **Exporter en PDF** = rapport de réunion A4 paysage (`js/rapport.js`) :
+   p.1 synthèse (4 indicateurs + évolution vs N-1 à date, repas par mois + courbe N-1, répartition, comparaison N-1
+   ou « Chiffres clés » s'il n'y a pas d'année précédente), p.2 Repas, p.3 Goûters, p.4 Mercredis, p.5 Vacances
+   (+ graphique par période). Graphiques Chart.js rendus en PNG ×3 hors écran. En-tête/pied/pagination sur chaque page.
+   Nom de fichier proposé : `Bilan_effectifs_AAAA` (document.title). Vérif. : `page.pdf({ preferCSSPageSize: true })`
+   + contrôle qu'aucune `.r-contenu` ne déborde.
 7. **Paramètres** — import JSON (données initiales ou sauvegarde, validé avant écriture), téléchargement d'une sauvegarde complète, compte.
 
 Grille de saisie : Entrée/↓ ligne suivante, ↑, ←/→ entre colonnes ; enregistrement auto 0,7 s après la frappe ;
