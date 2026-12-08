@@ -1,18 +1,18 @@
 // Tableau de bord de l'année : indicateurs, comparaison avec l'année précédente, graphique mensuel.
 import { h, fmt, cssVar } from "../ui.js";
 import { MOIS_COURT, REPAS } from "../metier.js";
-import { bilan, jusqua, variation, repasScolaire, repasMercredi, repasVacances } from "../calcul.js";
-import { long, short, today } from "../dates.js";
+import { bilan, comparaison, libelleN1, variation, repasScolaire, repasMercredi, repasVacances } from "../calcul.js";
+import { long, short } from "../dates.js";
 import { kpi, vide } from "./commun.js";
 
 export async function render(page, { year, data, store, setSubtitle }) {
   const prev = await store.loadYear(year - 1).catch(() => null);
-  const enCours = year === new Date().getFullYear();
-  const mmjj = enCours ? today().slice(5) : null;
   const b = bilan(data);
   const t = b.totaux;
-  const tp = prev ? bilan(jusqua(prev, mmjj)).totaux : null;
-  const bPrev = prev ? bilan(prev) : null;
+  // Comparaison « à date » : l'année précédente jusqu'au même jour que le dernier jour saisi.
+  const comp = comparaison(data, prev);
+  const tp = comp?.totaux || null;
+  const libN1 = comp ? libelleN1(year, comp) : "";
 
   const derniers = [
     ...data.scolaire.map((d) => ({ date: d.date, type: "Écoles", color: "--c-scolaire", n: repasScolaire(d), href: "#/repas" })),
@@ -32,7 +32,7 @@ export async function render(page, { year, data, store, setSubtitle }) {
     const v = variation(now, before);
     if (v == null) return null;
     const cls = Math.abs(v) < 0.5 ? "flat" : v > 0 ? "up" : "down";
-    return [h("span", { class: `delta ${cls}` }, `${v > 0 ? "+" : ""}${fmt(v, 1)} %`), ` vs ${year - 1}${enCours ? " à date" : ""}`];
+    return [h("span", { class: `delta ${cls}` }, `${v > 0 ? "+" : ""}${fmt(v, 1)} %`), ` vs ${libN1}`];
   };
 
   page.append(h("div", { class: "grid kpis stagger" },
@@ -61,7 +61,7 @@ export async function render(page, { year, data, store, setSubtitle }) {
     h("div", { class: "card" },
       h("div", { class: "card-head" }, h("h2", {}, "Repas par mois"),
         h("div", { class: "chips" }, repart.map((r) => h("span", { class: "tag" }, h("span", { class: "sw", style: { background: `var(${r.c})` } }), r.l)),
-          bPrev ? h("span", { class: "tag" }, h("span", { class: "sw", style: { background: "var(--faint)" } }), String(year - 1)) : null)),
+          comp ? h("span", { class: "tag" }, h("span", { class: "sw", style: { background: "var(--faint)" } }), libN1) : null)),
       h("div", { class: "chart-box" }, canvas)),
     h("div", { class: "grid" },
       h("div", { class: "card" }, h("div", { class: "card-head" }, h("h2", {}, "Repas par école"), h("span", { class: "hint" }, "année " + year)), bars),
@@ -86,7 +86,7 @@ export async function render(page, { year, data, store, setSubtitle }) {
         labels: MOIS_COURT,
         datasets: [
           ds("Écoles", "scolaire", "--c-scolaire"), ds("Mercredis", "mercredis", "--c-mercredis"), ds("Vacances", "vacances", "--c-vacances"),
-          ...(bPrev ? [{ type: "line", label: `Total ${year - 1}`, data: bPrev.parMois.map((m) => m.scolaire.repas + m.mercredis.repas + m.vacances.repas),
+          ...(comp ? [{ type: "line", label: `Total ${libN1}`, data: comp.repasParMois,
             borderColor: cssVar("--faint"), borderDash: [5, 5], borderWidth: 2, pointRadius: 0, tension: .35 }] : []),
         ],
       },

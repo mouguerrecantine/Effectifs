@@ -90,7 +90,10 @@ Volume ≈ 450 docs/an → largement dans le quota gratuit.
 - Total période scolaire = repas écoles + repas mercredis ; moyenne = total / (jours écoles + mercredis) *(formule du bilan 2026-2027)*
 - Moyenne goûters / jour = goûters écoles / jours écoles
 - Total général = écoles + mercredis + vacances (repas et goûters)
-- Tableau de bord : comparaison avec N-1 **à date** pour l'année en cours (même période du 1/1 au jour J)
+- **Comparaison avec N-1 toujours « à date »** (`comparaison()` dans `calcul.js`) : l'année précédente est coupée au
+  **dernier jour saisi** de l'année affichée (ex. saisi jusqu'au 4 déc. 2026 → 2025 du 1/1 au 4 déc.), libellé
+  « 2025 au 4 déc. » (`libelleN1`). Vaut pour les chiffres ET la courbe N-1 (nulle après le mois d'arrêt), partout :
+  tableau de bord, bilan annuel (carte « Comparaison avec N-1 — à date » + évolutions dans les bandeaux), PDF, Excel.
 
 ## 6. Interface
 
@@ -103,8 +106,12 @@ Barre latérale (Tableau de bord, Bilan annuel | Saisie : Repas & goûters, Merc
 3. **Repas & goûters** — pastilles de mois, grille lun/mar/jeu/ven (fériés et vacances grisés), totaux live, indicateurs du mois.
 4. **Mercredis** — idem, uniquement les mercredis.
 5. **Vacances** — pastilles de période ; 1re fois : saisir début/fin → la grille des jours ouvrés se crée ; « Modifier les dates ».
-6. **Bilan annuel** — onglets Repas / Goûters / Mercredis / Vacances (tableaux mois par mois ou par période + totaux),
-   **Exporter Excel** (Synthèse + 4 feuilles), **Exporter en PDF** = rapport de réunion A4 paysage (`js/rapport.js`) :
+6. **Bilan annuel** — carte « Comparaison avec N-1 — à date » (Indicateur | année | N-1 au JJ mois | Écart | Évolution),
+   puis onglets Repas / Goûters / Mercredis / Vacances (tableaux mois par mois ou par période + totaux).
+   Bandeaux (choix utilisateur) : Repas = Repas écoles + Total toutes activités (plus de « Repas mercredis » ni
+   « Total période scolaire ») ; Mercredis et Vacances = jours, total repas, moyenne (**plus de goûters**, ni carte
+   ni colonne — les goûters des mercredis/vacances restent dans l'onglet Goûters). Même chose dans le PDF.
+   **Exporter Excel** (Synthèse + Comparaison + 4 feuilles), **Exporter en PDF** = rapport de réunion A4 paysage (`js/rapport.js`) :
    p.1 synthèse (4 indicateurs + évolution vs N-1 à date, repas par mois + courbe N-1, répartition, comparaison N-1
    ou « Chiffres clés » s'il n'y a pas d'année précédente), p.2 Repas, p.3 Goûters, p.4 Mercredis, p.5 Vacances
    (+ graphique par période). Graphiques Chart.js rendus en PNG ×3 hors écran. En-tête/pied/pagination sur chaque page.

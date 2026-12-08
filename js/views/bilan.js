@@ -1,9 +1,10 @@
 // Bilan de l'année civile (janvier → décembre) : repas, goûters, mercredis, vacances. Export Excel + impression PDF.
 import { h, icon, fmt, toast } from "../ui.js";
-import { bilan } from "../calcul.js";
+import { bilan, comparaison, libelleN1, lignesComparaison } from "../calcul.js";
 import { tableaux } from "../tableaux.js";
 import { imprimerRapport } from "../rapport.js";
-import { kpi, vide } from "./commun.js";
+import { kpi, vide, delta } from "./commun.js";
+import { short } from "../dates.js";
 
 const ONGLETS = [
   { k: "repas", l: "Repas", color: "--c-scolaire" },
@@ -28,7 +29,7 @@ function table({ head, rows, foot, totalCols, tints = [] }) {
     h("tfoot", {}, h("tr", {}, foot.map((v, j) => cell("td", v, j))))));
 }
 
-async function exportExcel(year, tabs, b) {
+async function exportExcel(year, tabs, b, comp) {
   if (!window.XLSX) {
     await new Promise((ok, ko) => document.head.append(h("script", { src: "js/vendor/xlsx.full.min.js", onload: ok, onerror: ko })));
   }
@@ -49,6 +50,17 @@ async function exportExcel(year, tabs, b) {
   const ws0 = X.utils.aoa_to_sheet(synthese);
   ws0["!cols"] = [{ wch: 46 }, { wch: 12 }];
   X.utils.book_append_sheet(wb, ws0, "Synthèse");
+  if (comp) {
+    const lib = libelleN1(year, comp);
+    const lignes = lignesComparaison(t, comp.totaux).map(([l, a, p, , dec = 0]) => {
+      const r = (n) => +n.toFixed(dec);
+      return [l, r(a), r(p), r(a - p), p ? +(((a - p) / p) * 100).toFixed(1) : null];
+    });
+    const wsc = X.utils.aoa_to_sheet([[`Comparaison à date : du 1er janvier au ${short(comp.arret)}`], [],
+      ["Indicateur", String(year), lib, "Écart", "Évolution (%)"], ...lignes]);
+    wsc["!cols"] = [{ wch: 26 }, { wch: 12 }, { wch: 16 }, { wch: 10 }, { wch: 14 }];
+    X.utils.book_append_sheet(wb, wsc, "Comparaison");
+  }
   for (const o of ONGLETS) {
     const tb = tabs[o.k];
     const ws = X.utils.aoa_to_sheet([tb.head, ...tb.rows, tb.foot]);
@@ -58,7 +70,30 @@ async function exportExcel(year, tabs, b) {
   X.writeFile(wb, `Bilan_effectifs_${year}.xlsx`);
 }
 
-export function render(page, { year, data, store, setSubtitle }) {
+/** Carte « Comparaison avec l'année précédente, à date ». */
+function carteComparaison(year, t, comp) {
+  const lib = libelleN1(year, comp);
+  return h("div", { class: "card comp-card" },
+    h("div", { class: "card-head" },
+      h("h2", {}, `Comparaison avec ${year - 1} — à date`),
+      h("span", { class: "hint" }, `Du 1er janvier au ${short(comp.arret)} pour les deux années (dernier jour saisi en ${year})`)),
+    h("div", { class: "table-wrap" }, h("table", { class: "comp-table" },
+      h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, String(year)), h("th", {}, lib), h("th", {}, "Écart"), h("th", {}, "Évolution"))),
+      h("tbody", {}, lignesComparaison(t, comp.totaux).map(([l, a, p, fort, dec = 0]) => {
+        const ecart = a - p;
+        return h("tr", { class: fort ? "fort" : "" },
+          h("td", {}, l), h("td", {}, fmt(a, dec)), h("td", {}, fmt(p, dec)),
+          h("td", {}, `${ecart > 0 ? "+" : ""}${fmt(ecart, dec)}`),
+          h("td", {}, delta(a, p)?.[0] || "–"));
+      })))));
+}
+
+export async function render(page, { year, data, store, setSubtitle }) {
+  const prec = await store.loadYear(year - 1).catch(() => null);
+  const comp = comparaison(data, prec);
+  const lib = comp ? libelleN1(year, comp) : "";
+  const tp = comp?.totaux || {};
+  const d = (now, before) => (comp ? delta(now, before, lib) : null);
   const b = bilan(data);
   const t = b.totaux;
   setSubtitle(`Année civile ${year} — du 1er janvier au 31 décembre`);
@@ -70,32 +105,31 @@ export function render(page, { year, data, store, setSubtitle }) {
 
   const sections = {
     repas: [
-      h("div", { class: "grid kpis stagger" },
-        kpi({ label: "Repas écoles", value: t.repasScolaire, ico: "repas", color: "--c-scolaire", foot: `${t.joursScolaire} jours · ${fmt(t.moyenneScolaire, 1)} / jour` }),
-        kpi({ label: "Repas mercredis", value: t.repasMercredis, ico: "mercredi", color: "--c-mercredis", foot: `${t.joursMercredis} mercredis · ${fmt(t.moyenneMercredis, 1)} / jour` }),
-        kpi({ label: "Total période scolaire", value: t.repasPeriodeScolaire, ico: "trend", color: "--c-scolaire", foot: `${t.joursPeriodeScolaire} jours (mercredis inclus) · ${fmt(t.moyennePeriodeScolaire, 1)} / jour` }),
-        kpi({ label: "Total toutes activités", value: t.repasTotal, ico: "users", color: "--c-vacances", foot: `dont ${fmt(t.repasVacances)} en vacances` })),
+      h("div", { class: "grid kpis k2 stagger" },
+        kpi({ label: "Repas écoles", value: t.repasScolaire, ico: "repas", color: "--c-scolaire",
+          foot: d(t.repasScolaire, tp.repasScolaire) || `${t.joursScolaire} jours · ${fmt(t.moyenneScolaire, 1)} / jour` }),
+        kpi({ label: "Total toutes activités", value: t.repasTotal, ico: "users", color: "--c-vacances",
+          foot: d(t.repasTotal, tp.repasTotal) || `dont ${fmt(t.repasVacances)} en vacances` })),
       table(tabs.repas)],
     gouters: [
       h("div", { class: "grid kpis stagger" },
-        kpi({ label: "Goûters écoles", value: t.goutersScolaire, ico: "gouter", color: "--c-gouters", foot: `${fmt(t.moyenneGouters, 1)} / jour d'école` }),
-        kpi({ label: "Goûters mercredis", value: t.goutersMercredis, ico: "mercredi", color: "--c-mercredis" }),
-        kpi({ label: "Goûters vacances", value: t.goutersVacances, ico: "vacances", color: "--c-vacances" }),
-        kpi({ label: "Total goûters", value: t.goutersTotal, ico: "trend", color: "--c-gouters" })),
+        kpi({ label: "Goûters écoles", value: t.goutersScolaire, ico: "gouter", color: "--c-gouters",
+          foot: d(t.goutersScolaire, tp.goutersScolaire) || `${fmt(t.moyenneGouters, 1)} / jour d'école` }),
+        kpi({ label: "Goûters mercredis", value: t.goutersMercredis, ico: "mercredi", color: "--c-mercredis", foot: d(t.goutersMercredis, tp.goutersMercredis) }),
+        kpi({ label: "Goûters vacances", value: t.goutersVacances, ico: "vacances", color: "--c-vacances", foot: d(t.goutersVacances, tp.goutersVacances) }),
+        kpi({ label: "Total goûters", value: t.goutersTotal, ico: "trend", color: "--c-gouters", foot: d(t.goutersTotal, tp.goutersTotal) })),
       table(tabs.gouters)],
     mercredis: [
-      h("div", { class: "grid kpis stagger" },
-        kpi({ label: "Mercredis travaillés", value: t.joursMercredis, ico: "calendar", color: "--c-mercredis" }),
-        kpi({ label: "Total repas", value: t.repasMercredis, ico: "repas", color: "--c-mercredis" }),
-        kpi({ label: "Moyenne repas / mercredi", value: t.moyenneMercredis, dec: 1, ico: "trend", color: "--c-mercredis" }),
-        kpi({ label: "Goûters", value: t.goutersMercredis, ico: "gouter", color: "--c-gouters" })),
+      h("div", { class: "grid kpis k3 stagger" },
+        kpi({ label: "Mercredis travaillés", value: t.joursMercredis, ico: "calendar", color: "--c-mercredis", foot: d(t.joursMercredis, tp.joursMercredis) }),
+        kpi({ label: "Total repas", value: t.repasMercredis, ico: "repas", color: "--c-mercredis", foot: d(t.repasMercredis, tp.repasMercredis) }),
+        kpi({ label: "Moyenne repas / mercredi", value: t.moyenneMercredis, dec: 1, ico: "trend", color: "--c-mercredis", foot: d(t.moyenneMercredis, tp.moyenneMercredis) })),
       table(tabs.mercredis)],
     vacances: [
-      h("div", { class: "grid kpis stagger" },
-        kpi({ label: "Jours travaillés", value: t.joursVacances, ico: "calendar", color: "--c-vacances" }),
-        kpi({ label: "Total repas", value: t.repasVacances, ico: "repas", color: "--c-vacances" }),
-        kpi({ label: "Moyenne repas / jour", value: t.moyenneVacances, dec: 1, ico: "trend", color: "--c-vacances" }),
-        kpi({ label: "Goûters", value: t.goutersVacances, ico: "gouter", color: "--c-gouters" })),
+      h("div", { class: "grid kpis k3 stagger" },
+        kpi({ label: "Jours travaillés", value: t.joursVacances, ico: "calendar", color: "--c-vacances", foot: d(t.joursVacances, tp.joursVacances) }),
+        kpi({ label: "Total repas", value: t.repasVacances, ico: "repas", color: "--c-vacances", foot: d(t.repasVacances, tp.repasVacances) }),
+        kpi({ label: "Moyenne repas / jour", value: t.moyenneVacances, dec: 1, ico: "trend", color: "--c-vacances", foot: d(t.moyenneVacances, tp.moyenneVacances) })),
       table(tabs.vacances)],
   };
 
@@ -115,7 +149,7 @@ export function render(page, { year, data, store, setSubtitle }) {
 
   const btnXls = h("button", { class: "btn", onclick: async () => {
     btnXls.disabled = true;
-    try { await exportExcel(year, tabs, b); toast("Fichier Excel téléchargé"); }
+    try { await exportExcel(year, tabs, b, comp); toast("Fichier Excel téléchargé"); }
     catch (e) { console.error(e); toast("Export Excel impossible", "error"); }
     btnXls.disabled = false;
   } }, h("span", { html: icon("excel").innerHTML, style: { display: "inline-flex" } }), "Exporter Excel");
@@ -131,6 +165,7 @@ export function render(page, { year, data, store, setSubtitle }) {
     h("div", { class: "toolbar no-print" }, h("div", { class: "chips" }, ONGLETS.map((o) => chips[o.k])),
       h("div", { style: { display: "flex", gap: "8px" } }, btnXls,
         btnPdf)),
+    comp ? carteComparaison(year, t, comp) : null,
     ...ONGLETS.map((o) => els[o.k]));
   choisir(actif);
   return null;

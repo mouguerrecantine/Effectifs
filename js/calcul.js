@@ -1,5 +1,6 @@
 // Calculs des bilans (fonctions pures, sans Firebase). Année civile : janvier → décembre.
 import { REPAS, GOUTERS, MERCREDI, VACANCES, PERIODES, GOUTER_MERCREDI, GOUTER_VACANCES } from "./metier.js";
+import { short } from "./dates.js";
 
 export const somme = (o, keys) => keys.reduce((a, k) => a + (Number(o?.[k]) || 0), 0);
 const R = REPAS.map((c) => c.k), G = GOUTERS.map((c) => c.k), M = MERCREDI.map((c) => c.k), V = VACANCES.map((c) => c.k);
@@ -88,3 +89,43 @@ export function bilan(data) {
 
 /** Variation en % (null si pas de base de comparaison). */
 export const variation = (now, before) => (before ? ((now - before) / before) * 100 : null);
+
+/** Dernier jour saisi de l'année (toutes activités) — sert de date d'arrêt des comparaisons « à date ». */
+export function dateArret(data) {
+  let max = null;
+  for (const col of [data.scolaire, data.mercredis, data.vacances]) for (const d of col) if (!max || d.date > max) max = d.date;
+  return max;
+}
+
+/**
+ * Comparaison « à date » avec l'année précédente : l'année précédente est coupée au même jour que le
+ * dernier jour saisi de l'année affichée (ex. saisi jusqu'au 4 déc. 2026 → 2025 du 1er janv. au 4 déc.).
+ * Renvoie null s'il n'y a rien à comparer.
+ */
+export function comparaison(data, prec) {
+  const arret = dateArret(data);
+  if (!arret || !prec || !dateArret(prec)) return null;
+  const mmjj = arret.slice(5);
+  const b = bilan(jusqua(prec, mmjj));
+  const moisArret = Number(mmjj.slice(0, 2)) - 1;
+  return {
+    arret, mmjj, moisArret,
+    totaux: b.totaux,
+    // Repas de l'année précédente par mois, à date (null après le mois d'arrêt).
+    repasParMois: b.parMois.map((m, i) => (i > moisArret ? null : m.scolaire.repas + m.mercredis.repas + m.vacances.repas)),
+  };
+}
+
+/** Lignes du tableau de comparaison (libellé, valeur année, valeur année précédente à date, ligne forte, décimales). */
+export const lignesComparaison = (t, tp) => [
+  ["Repas écoles", t.repasScolaire, tp.repasScolaire],
+  ["Repas mercredis", t.repasMercredis, tp.repasMercredis],
+  ["Repas vacances", t.repasVacances, tp.repasVacances],
+  ["Total repas", t.repasTotal, tp.repasTotal, true],
+  ["Goûters", t.goutersTotal, tp.goutersTotal],
+  ["Jours travaillés", t.joursTotal, tp.joursTotal],
+  ["Moyenne repas / jour", t.moyennePeriodeScolaire, tp.moyennePeriodeScolaire, false, 1],
+];
+
+/** Libellé de la colonne de comparaison, ex. « 2025 au 4 déc. ». */
+export const libelleN1 = (annee, comp) => `${annee - 1} au ${short(`${annee - 1}-${comp.mmjj}`)}`;

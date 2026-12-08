@@ -26,22 +26,22 @@ export function tableaux(b, data) {
     tints: [null, GO, GO, GO, GO, null, MER, VAC, null],
   };
   const mercredis = {
-    head: ["Mois", "Jours", ...MERCREDI.map((c) => c.l), "Total repas", "Goûters"],
-    rows: MOIS.map((nom, i) => [nom, m[i].mercredis.jours, ...MERCREDI.map((c) => m[i].mercredis[c.k]), m[i].mercredis.repas, m[i].mercredis.gouters]),
-    foot: ["Total", t.joursMercredis, ...MERCREDI.map((c) => t.mercredis[c.k]), t.repasMercredis, t.goutersMercredis],
+    head: ["Mois", "Jours", ...MERCREDI.map((c) => c.l), "Total repas"],
+    rows: MOIS.map((nom, i) => [nom, m[i].mercredis.jours, ...MERCREDI.map((c) => m[i].mercredis[c.k]), m[i].mercredis.repas]),
+    foot: ["Total", t.joursMercredis, ...MERCREDI.map((c) => t.mercredis[c.k]), t.repasMercredis],
     totalCols: [7],
-    tints: [null, MER, MER, MER, MER, ENC, ENC, null, GO],
+    tints: [null, MER, MER, MER, MER, ENC, ENC, null],
   };
   const vacances = {
-    head: ["Période", "Dates", "Jours", ...VACANCES.map((c) => c.l), "Total repas", "Goûters"],
+    head: ["Période", "Dates", "Jours", ...VACANCES.map((c) => c.l), "Total repas"],
     rows: PERIODES.map((p) => {
       const v = b.parPeriode[p.k];
       const per = data.periodes.find((x) => x.periode === p.k);
-      return [p.l, per ? `${short(per.debut)} → ${short(per.fin)}` : "—", v.jours, ...VACANCES.map((c) => v[c.k]), v.repas, v.gouters];
+      return [p.l, per ? `${short(per.debut)} → ${short(per.fin)}` : "—", v.jours, ...VACANCES.map((c) => v[c.k]), v.repas];
     }),
-    foot: ["Total", "", t.joursVacances, ...VACANCES.map((c) => t.vacances[c.k]), t.repasVacances, t.goutersVacances],
+    foot: ["Total", "", t.joursVacances, ...VACANCES.map((c) => t.vacances[c.k]), t.repasVacances],
     totalCols: [11],
-    tints: [null, null, VAC, VAC, VAC, VAC, VAC, PIQ, PIQ, ENC, ENC, null, GO],
+    tints: [null, null, VAC, VAC, VAC, VAC, VAC, PIQ, PIQ, ENC, ENC, null],
   };
   return { repas, gouters, mercredis, vacances };
 }

@@ -1,6 +1,7 @@
 // Éléments partagés par les pages.
 import { h, icon, countUp, cssVar, fmt } from "../ui.js";
 import { MOIS_COURT } from "../metier.js";
+import { variation } from "../calcul.js";
 
 /** Carte indicateur animée. */
 export function kpi({ label, value, dec = 0, ico, color = "--primary", foot }) {
@@ -39,4 +40,12 @@ export const couleur = (v) => cssVar(v);
 
 export function vide(titre, texte, ico = "calendar", action = null) {
   return h("div", { class: "card empty" }, h("div", { class: "ico", html: icon(ico).innerHTML }), h("h3", {}, titre), h("p", {}, texte), action);
+}
+
+/** Pastille d'évolution « +3,2 % vs 2025 au 4 déc. » (null si pas de comparaison). */
+export function delta(now, before, libelle) {
+  const v = variation(now, before);
+  if (v == null) return null;
+  const cls = Math.abs(v) < 0.5 ? "flat" : v > 0 ? "up" : "down";
+  return [h("span", { class: `delta ${cls}` }, `${v > 0 ? "+" : ""}${fmt(v, 1)} %`), libelle ? ` vs ${libelle}` : null];
 }

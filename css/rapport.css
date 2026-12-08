@@ -65,7 +65,7 @@
 }
 
 /* ---------- Indicateurs ---------- */
-.r-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4mm; }
+.r-kpis { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4mm; }
 .r-kpi {
   position: relative; overflow: hidden; padding: 3.2mm 4mm 3mm 5mm;
   border: .3mm solid var(--r-trait); border-radius: 3mm;
@@ -109,12 +109,13 @@
 
 .r-comp { width: 100%; border-collapse: collapse; margin-top: 1.5mm; font-size: 8.2pt; }
 .r-comp th { padding: 0 1mm 1.2mm; text-align: right; font-size: 6.8pt; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--r-doux); }
-.r-comp td { padding: 1.25mm 1mm; text-align: right; border-top: .2mm solid #f1f5f9; }
+.r-comp td { padding: 1.1mm 1mm; text-align: right; border-top: .2mm solid #f1f5f9; }
 .r-comp th:first-child, .r-comp td:first-child { text-align: left; padding-left: 0; }
 .r-comp td:first-child { color: #334155; }
 .r-comp tr.fort td { font-weight: 700; color: var(--c-total); border-top: .4mm solid var(--r-trait); }
 .r-comp tr.fort td:first-child { color: var(--r-texte); }
 .r-comp .r-delta { font-size: 7pt; }
+.r-comp caption { caption-side: bottom; text-align: left; padding-top: 1.5mm; font-size: 6.8pt; color: var(--r-pale); }
 
 /* Part des écoles */
 .r-barre-ecoles { display: flex; align-items: center; gap: 3mm; }

@@ -5,9 +5,9 @@
 // (le navigateur propose « Enregistrer au format PDF »).
 import { h, fmt } from "./ui.js";
 import { MOIS, MOIS_COURT, REPAS, PERIODES } from "./metier.js";
-import { bilan, jusqua, variation } from "./calcul.js";
+import { bilan, variation, comparaison, libelleN1, lignesComparaison } from "./calcul.js";
 import { tableaux } from "./tableaux.js";
-import { long, today } from "./dates.js";
+import { long, short, today } from "./dates.js";
 
 // Couleurs « papier » (le site est en thème sombre, le rapport est imprimé sur fond blanc).
 const C = {
@@ -88,13 +88,12 @@ export async function construireRapport(annee, data, dataPrec) {
   const t = b.totaux;
   const tabs = tableaux(b, data);
   const enCours = annee === new Date().getFullYear();
-  const mmjj = enCours ? today().slice(5) : null;
-  const bp = dataPrec ? bilan(jusqua(dataPrec, mmjj)) : null;
-  const tp = bp?.totaux;
-  const bpComplet = dataPrec ? bilan(dataPrec) : null;
+  // Comparaison « à date » : année précédente coupée au dernier jour saisi de l'année du rapport.
+  const comp = comparaison(data, dataPrec);
+  const tp = comp?.totaux;
   const edition = long(today());
   const derniere = [...data.scolaire, ...data.mercredis, ...data.vacances].map((d) => d.date).sort().at(-1);
-  const libN1 = `${annee - 1}${enCours ? " à date" : ""}`;
+  const libN1 = comp ? libelleN1(annee, comp) : "";
   const total = 5;
   const base = { total, annee, edition };
 
@@ -106,7 +105,7 @@ export async function construireRapport(annee, data, dataPrec) {
       labels: MOIS_COURT,
       datasets: [
         ds("Écoles", "scolaire", C.scolaire), ds("Mercredis", "mercredis", C.mercredis), ds("Vacances", "vacances", C.vacances),
-        ...(bpComplet ? [{ type: "line", label: `Total ${annee - 1}`, data: bpComplet.parMois.map((m) => m.scolaire.repas + m.mercredis.repas + m.vacances.repas),
+        ...(comp ? [{ type: "line", label: `Total ${libN1}`, data: comp.repasParMois,
           borderColor: C.n1, borderDash: [7, 6], borderWidth: 3, pointRadius: 4, pointBackgroundColor: C.n1, tension: 0.35 }] : []),
       ],
     },
@@ -159,15 +158,6 @@ export async function construireRapport(annee, data, dataPrec) {
     ["Moyenne goûters / jour d'école", fmt(t.moyenneGouters, 1)],
     ["Vacances les plus fréquentées", perMax && b.parPeriode[perMax.k].repas ? `${perMax.l} — ${fmt(b.parPeriode[perMax.k].repas)} repas` : "–"],
   ];
-  const comp = [
-    ["Repas écoles", t.repasScolaire, tp?.repasScolaire],
-    ["Repas mercredis", t.repasMercredis, tp?.repasMercredis],
-    ["Repas vacances", t.repasVacances, tp?.repasVacances],
-    ["Total repas", t.repasTotal, tp?.repasTotal, true],
-    ["Goûters", t.goutersTotal, tp?.goutersTotal],
-    ["Jours travaillés", t.joursTotal, tp?.joursTotal],
-    ["Moyenne repas / jour", t.moyennePeriodeScolaire, tp?.moyennePeriodeScolaire, false, 1],
-  ];
   const p1 = page({ ...base, num: 1, titre: `Bilan annuel ${annee}`, section: "Synthèse", couleur: C.scolaire,
     sousTitre: `Du 1er janvier au 31 décembre ${annee}${enCours && derniere ? ` — données arrêtées au ${long(derniere)}` : ""}` },
   h("div", { class: "r-kpis" },
@@ -179,7 +169,7 @@ export async function construireRapport(annee, data, dataPrec) {
     h("div", { class: "r-carte r-carte-mois" },
       h("div", { class: "r-carte-t" }, h("h2", {}, "Repas servis par mois"),
         h("div", { class: "r-legende" }, repart.map((r) => h("span", {}, h("i", { style: { background: r.c } }), r.l)),
-          bpComplet ? h("span", {}, h("i", { class: "pointille" }), `Total ${annee - 1}`) : null)),
+          comp ? h("span", {}, h("i", { class: "pointille" }), `Total ${libN1}`) : null)),
       imgMois ? h("img", { class: "r-graph", src: imgMois, alt: "Repas par mois" }) : null),
     h("div", { class: "r-colonne" },
       h("div", { class: "r-carte r-repart" },
@@ -191,11 +181,12 @@ export async function construireRapport(annee, data, dataPrec) {
           h("span", {}, h("i", { style: { background: r.c } }), r.l),
           h("b", {}, `${fmt(t.repasTotal ? (r.n / t.repasTotal) * 100 : 0, 1)} %`))))),
       tp ? h("div", { class: "r-carte" },
-        h("h2", {}, `Comparaison avec ${annee - 1}`),
+        h("h2", {}, `Comparaison avec ${annee - 1} — à date`),
         h("table", { class: "r-comp" },
           h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, String(annee)), h("th", {}, libN1), h("th", {}, "Évol."))),
-          h("tbody", {}, comp.map(([l, a, p, fort, dec = 0]) => h("tr", { class: fort ? "fort" : "" },
-            h("td", {}, l), h("td", {}, fmt(a, dec)), h("td", {}, p == null ? "–" : fmt(p, dec)), h("td", {}, delta(a, p) || "–"))))))
+          h("tbody", {}, lignesComparaison(t, tp).map(([l, a, p, fort, dec = 0]) => h("tr", { class: fort ? "fort" : "" },
+            h("td", {}, l), h("td", {}, fmt(a, dec)), h("td", {}, fmt(p, dec)), h("td", {}, delta(a, p) || "–")))),
+          h("caption", {}, `Du 1er janvier au ${short(comp.arret)} pour les deux années.`)))
         : h("div", { class: "r-carte" },
           h("h2", {}, "Chiffres clés"),
           h("table", { class: "r-comp" }, h("tbody", {}, cles.map(([l, v]) => h("tr", {}, h("td", {}, l), h("td", {}, v)))))))));
@@ -206,10 +197,8 @@ export async function construireRapport(annee, data, dataPrec) {
   const nuances = ["#3730a3", "#4f46e5", "#6366f1", "#818cf8"];
   const p2 = page({ ...base, num: 2, titre: "Repas", couleur: C.scolaire, sousTitre: "Écoles (Port, Eliz., Bourg) et mercredis, mois par mois" },
     h("div", { class: "r-kpis" },
-      kpi("Repas écoles", t.repasScolaire, C.scolaire, { pied: `${t.joursScolaire} jours · ${fmt(t.moyenneScolaire, 1)} / jour` }),
-      kpi("Repas mercredis", t.repasMercredis, C.mercredis, { pied: `${t.joursMercredis} mercredis · ${fmt(t.moyenneMercredis, 1)} / jour` }),
-      kpi("Total période scolaire", t.repasPeriodeScolaire, C.scolaire, { pied: `${t.joursPeriodeScolaire} jours · ${fmt(t.moyennePeriodeScolaire, 1)} / jour` }),
-      kpi("Total toutes activités", t.repasTotal, C.vacances, { pied: `dont ${fmt(t.repasVacances)} en vacances` })),
+      kpi("Repas écoles", t.repasScolaire, C.scolaire, { pied: delta(t.repasScolaire, tp?.repasScolaire, `vs ${libN1}`) || `${t.joursScolaire} jours · ${fmt(t.moyenneScolaire, 1)} / jour` }),
+      kpi("Total toutes activités", t.repasTotal, C.vacances, { pied: delta(t.repasTotal, tp?.repasTotal, `vs ${libN1}`) || `dont ${fmt(t.repasVacances)} en vacances` })),
     h("div", { class: "r-barre-ecoles" },
       h("span", { class: "r-barre-t" }, "Part de chaque école"),
       h("div", { class: "r-barre" }, ecoles.map((e, i) => h("div", { style: { width: `${(e.n / totalEcoles) * 100}%`, background: nuances[i] } },
@@ -220,8 +209,8 @@ export async function construireRapport(annee, data, dataPrec) {
   const p3 = page({ ...base, num: 3, titre: "Goûters", couleur: C.gouters, sousTitre: "Écoles (Port, Eliz., Bourg, Ste Marie), mercredis et vacances" },
     h("div", { class: "r-kpis" },
       kpi("Goûters écoles", t.goutersScolaire, C.gouters, { pied: `${fmt(t.moyenneGouters, 1)} par jour d'école` }),
-      kpi("Goûters mercredis", t.goutersMercredis, C.mercredis),
-      kpi("Goûters vacances", t.goutersVacances, C.vacances),
+      kpi("Goûters mercredis", t.goutersMercredis, C.mercredis, { pied: delta(t.goutersMercredis, tp?.goutersMercredis, `vs ${libN1}`) }),
+      kpi("Goûters vacances", t.goutersVacances, C.vacances, { pied: delta(t.goutersVacances, tp?.goutersVacances, `vs ${libN1}`) }),
       kpi("Total goûters", t.goutersTotal, C.gouters, { pied: delta(t.goutersTotal, tp?.goutersTotal, `vs ${libN1}`) })),
     tableau(tabs.gouters),
     h("p", { class: "r-note" }, "Goûters des mercredis = Poussins + Jaguars + Cobra + Animateurs. Goûters des vacances = Poussins + Jaguars + Cobra + Passerelle."));
@@ -229,19 +218,17 @@ export async function construireRapport(annee, data, dataPrec) {
   // --- Page 4 : mercredis ---
   const p4 = page({ ...base, num: 4, titre: "Mercredis", couleur: C.mercredis, sousTitre: "Accueil de loisirs du mercredi, par groupe" },
     h("div", { class: "r-kpis" },
-      kpi("Mercredis travaillés", t.joursMercredis, C.mercredis),
+      kpi("Mercredis travaillés", t.joursMercredis, C.mercredis, { pied: delta(t.joursMercredis, tp?.joursMercredis, `vs ${libN1}`) }),
       kpi("Total repas", t.repasMercredis, C.mercredis, { pied: delta(t.repasMercredis, tp?.repasMercredis, `vs ${libN1}`) }),
-      kpi("Moyenne par mercredi", t.moyenneMercredis, C.mercredis, { dec: 1 }),
-      kpi("Goûters", t.goutersMercredis, C.gouters)),
+      kpi("Moyenne par mercredi", t.moyenneMercredis, C.mercredis, { dec: 1, pied: delta(t.moyenneMercredis, tp?.moyenneMercredis, `vs ${libN1}`) })),
     tableau(tabs.mercredis));
 
   // --- Page 5 : vacances ---
   const p5 = page({ ...base, num: 5, titre: "Vacances", couleur: C.vacances, sousTitre: "Accueil de loisirs pendant les vacances, par période" },
     h("div", { class: "r-kpis" },
-      kpi("Jours travaillés", t.joursVacances, C.vacances),
+      kpi("Jours travaillés", t.joursVacances, C.vacances, { pied: delta(t.joursVacances, tp?.joursVacances, `vs ${libN1}`) }),
       kpi("Total repas", t.repasVacances, C.vacances, { pied: delta(t.repasVacances, tp?.repasVacances, `vs ${libN1}`) }),
-      kpi("Moyenne repas / jour", t.moyenneVacances, C.vacances, { dec: 1 }),
-      kpi("Goûters", t.goutersVacances, C.gouters)),
+      kpi("Moyenne repas / jour", t.moyenneVacances, C.vacances, { dec: 1, pied: delta(t.moyenneVacances, tp?.moyenneVacances, `vs ${libN1}`) })),
     tableau(tabs.vacances, { compact: true }),
     h("div", { class: "r-carte r-carte-vac" },
       h("div", { class: "r-carte-t" }, h("h2", {}, "Repas par période"),

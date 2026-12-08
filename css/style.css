@@ -205,6 +205,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -.02em; }
 .grid { display: grid; gap: 16px; }
 .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 16px; }
 .kpis.k3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.kpis.k2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .kpi { position: relative; overflow: hidden; transition: transform .2s var(--ease), box-shadow .2s; }
 .kpi:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
 .kpi .label { color: var(--muted); font-size: 12.5px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
@@ -318,6 +319,19 @@ table.grid-table { width: 100%; border-collapse: separate; border-spacing: 0; fo
 .bilan-section.active { display: block; animation: page-in .4s var(--ease) both; }
 .note { color: var(--muted); font-size: 12.5px; margin-top: 10px; }
 
+/* ---------- Bilan : comparaison avec l'année précédente ---------- */
+.comp-card { margin-bottom: 18px; }
+.comp-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
+.comp-table th, .comp-table td { padding: 0 14px; height: 38px; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.comp-table thead th { height: 34px; background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600; }
+.comp-table th:first-child, .comp-table td:first-child { text-align: left; }
+.comp-table td:first-child { color: var(--muted); font-weight: 500; }
+.comp-table tbody tr:last-child td { border-bottom: 0; }
+.comp-table tbody tr:hover td { background: var(--surface-2); }
+.comp-table tr.fort td { font-weight: 700; color: var(--c-total); }
+.comp-table tr.fort td:first-child { color: var(--text); }
+.comp-card .table-wrap { box-shadow: none; }
+
 /* ---------- Paramètres ---------- */
 .settings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .settings .card p { color: var(--muted); margin: 0 0 14px; }
@@ -410,7 +424,7 @@ table.grid-table { width: 100%; border-collapse: separate; border-spacing: 0; fo
   .nav a.active::before { display: none; }
   .account { border: 0; padding: 0; }
   .main { padding: 16px; }
-  .kpis, .kpis.k3 { grid-template-columns: 1fr; }
+  .kpis, .kpis.k3, .kpis.k2 { grid-template-columns: 1fr; }
 }
 
 /* ---------- Animations réduites ---------- */
