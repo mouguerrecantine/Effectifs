@@ -71,6 +71,9 @@ export async function importAll(json, onProgress = () => {}) {
   for (const p of json.periodes || []) {
     ops.push([doc(db, "periodes", `${p.annee}-${p.periode}`), { annee: p.annee, periode: p.periode, debut: p.debut, fin: p.fin, maj: serverTimestamp() }]);
   }
+  for (const m of json.menus || []) {
+    if (/^20\d\d-[01]\d$/.test(m.mois || "")) ops.push([doc(db, "menus", m.mois), docMenu(m)]);
+  }
   for (let i = 0; i < ops.length; i += 400) {
     const batch = writeBatch(db);
     for (const [ref, data] of ops.slice(i, i + 400)) batch.set(ref, data);
@@ -86,7 +89,8 @@ export async function exportAll() {
   const all = async (col) => (await getDocs(collection(db, col))).docs.map((d) => clean(d.data()))
     .sort((a, b) => ((a.date || a.debut) < (b.date || b.debut) ? -1 : 1));
   const [scolaire, mercredis, vacances, periodes] = await Promise.all(["scolaire", "mercredis", "vacances", "periodes"].map(all));
-  return { format: "effectifs-v1", genere: new Date().toISOString(), scolaire, mercredis, vacances, periodes };
+  const menus = await listerMenus().catch(() => null); // null si les règles des menus ne sont pas encore publiées
+  return { format: "effectifs-v1", genere: new Date().toISOString(), scolaire, mercredis, vacances, periodes, ...(menus ? { menus } : {}) };
 }
 
 export const clearCache = () => cache.clear();
@@ -134,6 +138,7 @@ export async function restaurerTout(json, onProgress = () => {}) {
   const aSupprimer = [
     ...["scolaire", "mercredis", "vacances"].flatMap((col) => actuel[col].filter((d) => !garder[col].has(d.date)).map((d) => doc(db, col, d.date))),
     ...actuel.periodes.filter((p) => !garder.periodes.has(`${p.annee}-${p.periode}`)).map((p) => doc(db, "periodes", `${p.annee}-${p.periode}`)),
+    ...(json.menus && actuel.menus ? actuel.menus.filter((m) => !json.menus.some((x) => x.mois === m.mois)).map((m) => doc(db, "menus", m.mois)) : []),
   ];
   const n = await importAll(json, (p) => onProgress(p * 0.8));
   for (let i = 0; i < aSupprimer.length; i += 400) {
@@ -144,4 +149,65 @@ export async function restaurerTout(json, onProgress = () => {}) {
   onProgress(1);
   cache.clear();
   return { ecrits: n, supprimes: aSupprimer.length };
+}
+
+// ---------------------------------------------------------------------------
+// Créateur de menus.
+//   menus/{AAAA-MM}           un menu par mois (voir js/menus/modele.js)
+//   imagesMenus/{id}          fiche d'une image importée (nom, type, largeur, hauteur, taille)
+//   imagesMenusData/{id}      son contenu (Bytes, compressé avant envoi, < 1 Mo)
+//   config/menus              logos de la mise en page (gauche, droite, pied)
+
+const docMenu = (m) => ({
+  mois: m.mois, titre: m.titre || "", semaines: m.semaines || [], jours: m.jours || {}, vacances: m.vacances || {}, maj: serverTimestamp(),
+});
+
+export async function chargerMenu(mois) {
+  const snap = await getDoc(doc(db, "menus", mois));
+  return snap.exists() ? clean(snap.data()) : null;
+}
+export async function enregistrerMenu(menu) {
+  await setDoc(doc(db, "menus", menu.mois), docMenu(menu));
+}
+export async function listerMenus() {
+  return (await getDocs(collection(db, "menus"))).docs.map((d) => clean(d.data())).sort((a, b) => (a.mois < b.mois ? -1 : 1));
+}
+
+export async function listerImagesMenus() {
+  return (await getDocs(collection(db, "imagesMenus"))).docs.map((d) => ({ id: d.id, ...clean(d.data()) }));
+}
+const cacheImages = new Map(); // id -> dataURL
+export async function lireImageMenu(id) {
+  if (cacheImages.has(id)) return cacheImages.get(id);
+  const snap = await getDoc(doc(db, "imagesMenusData", id));
+  if (!snap.exists()) return null;
+  const info = await getDoc(doc(db, "imagesMenus", id));
+  const type = info.exists() ? info.data().type : "image/png";
+  const octets = snap.data().data.toUint8Array();
+  let bin = "";
+  for (let i = 0; i < octets.length; i += 0x8000) bin += String.fromCharCode(...octets.subarray(i, i + 0x8000));
+  const url = `data:${type};base64,${btoa(bin)}`;
+  cacheImages.set(id, url);
+  return url;
+}
+export async function creerImageMenu(id, info, octets) {
+  const batch = writeBatch(db);
+  batch.set(doc(db, "imagesMenusData", id), { data: Bytes.fromUint8Array(octets), maj: serverTimestamp() });
+  batch.set(doc(db, "imagesMenus", id), { nom: info.nom, type: info.type, largeur: info.largeur, hauteur: info.hauteur, taille: octets.length, maj: serverTimestamp() });
+  await batch.commit();
+}
+export async function supprimerImageMenu(id) {
+  const batch = writeBatch(db);
+  batch.delete(doc(db, "imagesMenusData", id));
+  batch.delete(doc(db, "imagesMenus", id));
+  await batch.commit();
+  cacheImages.delete(id);
+}
+
+export async function chargerConfigMenus() {
+  const snap = await getDoc(doc(db, "config", "menus"));
+  return snap.exists() ? clean(snap.data()) : null;
+}
+export async function enregistrerConfigMenus(cfg) {
+  await setDoc(doc(db, "config", "menus"), { gauche: cfg.gauche, droite: cfg.droite, pied: cfg.pied, maj: serverTimestamp() });
 }

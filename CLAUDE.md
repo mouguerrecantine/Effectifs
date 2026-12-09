@@ -54,6 +54,12 @@ js/sauvegarde.js         sauvegardes serveur (auto 30 j, historique 1 an, restau
 js/tableaux.js           tableaux du bilan (partagés : écran, export Excel, rapport PDF)
 js/rapport.js            rapport PDF A4 paysage (5 pages) : construit une div .rapport puis window.print()
 css/rapport.css          mise en page du rapport (@page A4 landscape, couleurs papier)
+js/menus/modele.js       créateur de menus : semaines du mois, journées, labels, logos, bibliothèque de plats (pur)
+js/menus/rendu.js        page menu A4 paysage (même rendu édition / PDF / PNG) + ajustement auto de la taille du texte
+js/views/menus.js        page « Menus » : édition, popups « + », appui long = échanger 2 lignes, images, logos, exports
+css/menus.css            styles du menu (couleurs explicites, pas de color-mix : html2canvas) + outils d'édition
+assets/menus/            logos des labels (fait maison, bio, bio & local, poisson frais, Herriko) + mairie, Ecocert, TBE
+js/vendor/html2canvas.min.js  export PNG du menu (html2canvas 1.4.1, chargé à la demande)
 js/views/*.js            une page = un module exportant render(page, ctx)
 firestore.rules          règles de sécurité à coller dans la console (UID à remplacer)
 outils/extraire_excel.py conversion du .xlsm → donnees-initiales.json (importable)
@@ -73,6 +79,9 @@ Un document **par jour**, identifiant = date `AAAA-MM-JJ` (pas de doublon possib
 | `vacances/{date}` | `periode` (`hiver/printemps/juillet/aout/toussaint`) + `poussins, jaguars, cobra, passerelle, piqueEnfants, piqueAdultes, animateurs, personnel` |
 | `periodes/{annee}-{periode}` | `annee, periode, debut, fin` (dates d'ouverture d'une période de vacances) |
 | `sauvegardes/{id}` + `sauvegardesContenu/{id}` | fiche (`date, type, nb, taille`) + `contenu` (Bytes gzip) — voir § 8 |
+| `menus/{AAAA-MM}` | `mois, titre, semaines[{lundi, type: menu|vacances}], jours{date: {veg, anniv, ferme?, lignes[6 × {t, l[labels], ue}]}}, vacances{lundi: {titre, decor[{id, x, y, w %}]}}` |
+| `imagesMenus/{id}` + `imagesMenusData/{id}` | images importées (décors, logos) : fiche (`nom, type, largeur, hauteur, taille`) + `data` (Bytes WebP ≤ 1000 px, < 1 Mo) |
+| `config/menus` | logos de la mise en page : `gauche, droite, pied` (ids `asset:…` ou `img:<id>`) |
 
 Tous les documents ont `date` (string) et `maj` (serverTimestamp). Chargement par année :
 `where("date", ">=", "AAAA-01-01")` + `<= "AAAA-12-31"` (index simple, pas d'index composite).
@@ -117,6 +126,19 @@ Barre latérale (Tableau de bord, Bilan annuel | Saisie : Repas & goûters, Merc
    (+ graphique par période). Graphiques Chart.js rendus en PNG ×3 hors écran. En-tête/pied/pagination sur chaque page.
    Nom de fichier proposé : `Bilan_effectifs_AAAA` (document.title). Vérif. : `page.pdf({ preferCSSPageSize: true })`
    + contrôle qu'aucune `.r-contenu` ne déborde.
+8. **Menus** (groupe « Cuisine ») — créateur de menus scolaires, un menu par mois, historique = tous les mois enregistrés
+   (pastille sur les mois qui ont un menu). Semaines = celles dont le jeudi est dans le mois ; chacune « Menu » ou
+   « Vacances » (bouton dans la barre « Semaines ») ; vacances consécutives = un seul encart **blanc** où l'on place ses
+   propres images (déplacer, poignée pour agrandir, ×) avec un titre modifiable. Journée = 6 lignes (Entrée, Plat,
+   Accompagnement ×2, Dessert, Goûter). Clic sur une case = écrire (suggestions de la **bibliothèque de plats** =
+   plats déjà saisis avec leurs labels ; Entrée = ligne suivante). « + » d'une ligne : labels (logo ajouté à côté du
+   plat), « Aide UE » (ligne bleue + *), vider. « + » de la date : végétarien (journée verte), anniversaire (gâteau, un
+   dessin viendra plus tard), pas de service (auto les jours fériés). **Appui long (420 ms) sur une ligne = la déplacer ;
+   déposée sur une autre ligne (même autre jour), les deux s'échangent.** Enregistrement auto (0,8 s). En-tête : mairie
+   à gauche, 2 labels à droite ; bandeau légende toujours en bas + partenaires — réglables via « Logos » (`config/menus`).
+   Exports : PDF A4 paysage (impression, `Menus_AAAA-MM`) et PNG ×3 (html2canvas). Taille du texte ajustée pour que
+   tout tienne (mise en page compacte à 5 semaines). Si les règles ne sont pas publiées : écran + bouton « Copier les
+   nouvelles règles » (lit `firestore.rules` servi par le site).
 7. **Paramètres** — import JSON (données initiales ou sauvegarde, validé avant écriture), téléchargement d'une sauvegarde complète, compte.
 
 Grille de saisie : Entrée/↓ ligne suivante, ↑, ←/→ entre colonnes ; enregistrement auto 0,7 s après la frappe ;
@@ -152,6 +174,8 @@ icône d'état par ligne (spinner → ✓, ou ⚠ + toast) ; enregistrement forc
   sauvegarde, jours en trop supprimés ; une sauvegarde « avant-restauration » est faite juste avant).
 - Copie locale (fichier JSON) : bouton + option mensuelle **désactivée par défaut** (`eff.sauvegarde.auto.v2`, ordinateur).
 - Pas de code serveur (forfait Spark) : la sauvegarde mensuelle se déclenche à l'ouverture du site.
+- Les sauvegardes incluent les **menus** (`menus` dans le JSON, restaurés aussi) ; pas les images importées.
+  Firebase Storage n'est pas utilisé (payant sur les nouveaux projets) : images compressées dans Firestore.
 
 ## 9. Reprise des données Excel
 

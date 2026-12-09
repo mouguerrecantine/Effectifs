@@ -1,0 +1,518 @@
+// Page « Menus » : créateur de menus scolaires (un menu par mois, historique conservé).
+// Clic sur une case = écrire ; appui long sur une ligne = la déplacer (déposée sur une autre ligne, elles s'échangent).
+import { h, icon, toast, confirmer } from "../ui.js";
+import { moisChips } from "./commun.js";
+import * as M from "../menus/modele.js";
+import { rendreMenu, ajusterTaille, ICONES } from "../menus/rendu.js";
+
+const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+const ico = (n) => h("span", { html: icon(n).innerHTML, style: { display: "inline-flex" } });
+
+export async function render(page, { year, store, setSubtitle }) {
+  setSubtitle("Cliquez une case pour écrire · « + » pour les labels · appui long pour déplacer une ligne");
+
+  // ---------- Chargement ----------
+  let tous, config, imagesInfo;
+  try {
+    const [m, c, im] = await Promise.all([store.listerMenus(), store.chargerConfigMenus(), store.listerImagesMenus()]);
+    tous = m; config = c || structuredClone(M.CONFIG_DEFAUT); imagesInfo = im;
+  } catch (e) {
+    if (e?.code !== "permission-denied") throw e;
+    page.append(alerteRegles());
+    return null;
+  }
+  const biblio = M.bibliotheque(tous);
+  const images = new Map(); // id → dataURL
+  const charger = async (ids) => {
+    await Promise.all([...new Set(ids)].filter((id) => id && !images.has(id)).map(async (id) => {
+      const url = await store.lireImageMenu(id).catch(() => null);
+      if (url) images.set(id, url);
+    }));
+  };
+  const idsLogos = () => [...config.gauche, ...config.droite, ...config.pied].filter((x) => x.startsWith("img:")).map((x) => x.slice(4));
+  await charger(idsLogos());
+
+  // ---------- État ----------
+  const maintenant = new Date();
+  let mois0 = year === maintenant.getFullYear() ? maintenant.getMonth() : 0;
+  let menu = null;
+  let timer = null, enCours = false, justeGlisse = false, pop = null, sugg = null;
+
+  const zoneMois = h("div", {});
+  const statut = h("span", { class: "mn-statut" });
+  const barreSemaines = h("div", { class: "mn-semaines-bar" });
+  const scene = h("div", { class: "mn-scene" });
+  const btn = (txt, ic, onclick, cls = "btn") => h("button", { class: cls, onclick }, ico(ic), txt);
+  page.append(
+    h("div", { class: "toolbar" }, zoneMois,
+      h("div", { style: { display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" } }, statut,
+        btn("Logos", "settings", ouvrirLogos),
+        btn("Image PNG", "download", exporterPng),
+        btn("Exporter en PDF", "print", exporterPdf, "btn primary"))),
+    barreSemaines, scene,
+    h("p", { class: "mn-aide" }, "Astuce : en tapant un plat déjà utilisé, l'app le propose avec ses labels. Les modifications sont enregistrées automatiquement."));
+
+  const setStatut = (etat) => {
+    statut.replaceChildren(
+      etat === "saving" ? h("span", { class: "spinner" }) : etat === "ok" ? h("span", { html: CHECK, style: { display: "inline-flex", width: "14px", color: "var(--success)" } }) : "",
+      { saving: "Enregistrement…", ok: "Enregistré", attente: "Modifications non enregistrées", "": "" }[etat] || "");
+  };
+
+  function dessinerMois() {
+    zoneMois.replaceChildren(moisChips(mois0, (m) => ouvrirMois(m), (i) => tous.some((x) => x.mois === M.cleMois(year, i))));
+  }
+
+  async function ouvrirMois(m0) {
+    await flush();
+    fermerPop();
+    mois0 = m0;
+    const cle = M.cleMois(year, mois0);
+    menu = M.normaliser(tous.find((x) => x.mois === cle) || null, cle);
+    await charger(Object.values(menu.vacances).flatMap((v) => v.decor.map((d) => d.id)));
+    dessinerMois();
+    setStatut(tous.some((x) => x.mois === cle) ? "ok" : "");
+    dessiner();
+  }
+
+  // ---------- Dessin ----------
+  function dessiner() {
+    barreSemaines.replaceChildren(h("span", { class: "lbl" }, "Semaines :"), ...menu.semaines.map((s) => {
+      const d = new Date(`${s.lundi}T00:00:00`);
+      return h("button", { class: `mn-sem ${s.type}`, title: "Cliquer pour basculer Menu / Vacances", onclick: () => {
+        s.type = s.type === "menu" ? "vacances" : "menu";
+        modifie(); dessiner();
+      } }, `${d.getDate()} ${["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."][d.getMonth()]}`,
+      h("span", { class: "etat" }, s.type === "menu" ? "Menu" : "Vacances"));
+    }));
+    const el = rendreMenu(menu, { edition: true, config, images });
+    el.style.zoom = "";
+    scene.replaceChildren(el);
+    ajusterTaille(el);
+    const dispo = scene.clientWidth - 36;
+    if (dispo > 0 && dispo < el.offsetWidth) el.style.zoom = String(dispo / el.offsetWidth);
+  }
+  const pageEl = () => scene.querySelector(".mn-page");
+  const zoom = () => Number(pageEl()?.style.zoom) || 1;
+
+  // ---------- Enregistrement automatique ----------
+  function modifie() {
+    setStatut("attente");
+    clearTimeout(timer);
+    timer = setTimeout(sauver, 800);
+  }
+  async function sauver() {
+    clearTimeout(timer); timer = null;
+    if (!menu) return;
+    enCours = true; setStatut("saving");
+    const doc = M.pourEnregistrer(menu);
+    try {
+      await store.enregistrerMenu(doc);
+      tous = [...tous.filter((x) => x.mois !== doc.mois), doc];
+      setStatut("ok"); dessinerMois();
+    } catch (e) {
+      console.error(e); setStatut("attente");
+      toast(e?.code === "permission-denied" ? "Refusé par Firebase : mettez à jour les règles de sécurité." : "Échec de l'enregistrement du menu.", "error");
+    }
+    enCours = false;
+  }
+  async function flush() { if (timer) await sauver(); }
+
+  // ---------- Édition d'une case ----------
+  function editerLigne(li) {
+    const date = li.dataset.date, i = Number(li.dataset.i);
+    const x = M.jour(menu, date).lignes[i];
+    const input = h("input", { class: "mn-edition", value: x.t, placeholder: M.LIGNES[i], maxlength: 80 });
+    li.classList.add("edit");
+    li.replaceChildren(input);
+    input.focus(); input.select();
+    let choix = [], actif = -1, fini = false;
+
+    const majSugg = () => {
+      fermerSugg();
+      choix = M.suggestions(biblio, input.value);
+      actif = -1;
+      if (!choix.length) return;
+      const r = li.getBoundingClientRect();
+      sugg = h("div", { class: "mn-suggestions", style: { left: `${Math.max(8, r.left)}px`, top: `${r.bottom + 6}px` } },
+        h("div", { class: "titre" }, "Bibliothèque de plats"),
+        choix.map((s, n) => h("button", { class: "mn-sugg", onmousedown: (e) => { e.preventDefault(); valider(s); } },
+          h("span", { class: "t" }, s.t), s.ue ? h("span", { class: "ue" }, "*") : null,
+          s.l.map((k) => M.label(k)).filter(Boolean).map((lb) => h("img", { src: lb.src, alt: lb.l })))));
+      document.body.append(sugg);
+    };
+    const surligner = () => sugg?.querySelectorAll(".mn-sugg").forEach((b, n) => b.classList.toggle("actif", n === actif));
+
+    function valider(s, suivant = false) {
+      if (fini) return; fini = true;
+      fermerSugg();
+      const texte = (s ? s.t : input.value).replace(/\s+/g, " ").trim();
+      const avant = JSON.stringify(x);
+      x.t = texte;
+      const connu = s || (x.l.length === 0 && !x.ue ? biblio.get(texte.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")) : null);
+      if (connu && texte) { x.l = [...connu.l]; x.ue = connu.ue; }
+      if (!texte) { x.l = []; x.ue = false; }
+      M.ajouterPlat(biblio, x);
+      if (JSON.stringify(x) !== avant) modifie();
+      dessiner();
+      if (suivant && i < M.NB_LIGNES - 1) {
+        const n = scene.querySelector(`.mn-ligne[data-date="${date}"][data-i="${i + 1}"]`);
+        if (n) editerLigne(n);
+      }
+    }
+    input.addEventListener("input", majSugg);
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown" && choix.length) { e.preventDefault(); actif = (actif + 1) % choix.length; surligner(); }
+      else if (e.key === "ArrowUp" && choix.length) { e.preventDefault(); actif = (actif - 1 + choix.length) % choix.length; surligner(); }
+      else if (e.key === "Enter") { e.preventDefault(); valider(actif >= 0 ? choix[actif] : null, true); }
+      else if (e.key === "Tab") { e.preventDefault(); valider(null, true); }
+      else if (e.key === "Escape") { fini = true; fermerSugg(); dessiner(); }
+    });
+    input.addEventListener("blur", () => valider(null));
+  }
+  function fermerSugg() { sugg?.remove(); sugg = null; }
+
+  function editerTexte(el, valeur, appliquer) {
+    const input = h("input", { class: "mn-edition", value: valeur, maxlength: 60, style: { fontSize: "inherit", fontFamily: "inherit", color: "inherit" } });
+    el.replaceChildren(input);
+    input.focus(); input.select();
+    let fini = false;
+    const ok = (garder) => { if (fini) return; fini = true; if (garder) { appliquer(input.value.trim()); modifie(); } dessiner(); };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") ok(true); if (e.key === "Escape") ok(false); });
+    input.addEventListener("blur", () => ok(true));
+  }
+
+  // ---------- Fenêtres « + » ----------
+  function fermerPop() { pop?.remove(); pop = null; }
+  function ouvrirPop(ancre, construire) {
+    fermerPop();
+    const r = ancre.getBoundingClientRect();
+    pop = h("div", { class: "mn-pop" });
+    construire(pop);
+    document.body.append(pop);
+    const w = pop.offsetWidth, hh = pop.offsetHeight;
+    pop.style.left = `${Math.min(window.innerWidth - w - 10, Math.max(10, r.left - w / 2 + r.width / 2))}px`;
+    pop.style.top = `${r.bottom + hh + 12 > window.innerHeight ? Math.max(10, r.top - hh - 8) : r.bottom + 8}px`;
+  }
+  const option = (contenu, nom, on, onclick, cls = "") => h("button", { class: `mn-opt ${on ? "on" : ""} ${cls}`, onclick },
+    h("span", { class: "ic" }, contenu), nom, h("span", { class: "ok", html: CHECK }));
+
+  function popLabels(btn) {
+    const date = btn.dataset.date, i = Number(btn.dataset.i);
+    const x = M.jour(menu, date).lignes[i];
+    const remplir = (p) => {
+      p.replaceChildren(h("h4", {}, `${M.LIGNES[i]} — labels`),
+        ...M.LABELS.map((lb) => option(h("img", { src: lb.src, alt: "" }), lb.l, x.l.includes(lb.k), () => {
+          x.l = x.l.includes(lb.k) ? x.l.filter((k) => k !== lb.k) : [...x.l, lb.k];
+          M.ajouterPlat(biblio, x); modifie(); dessiner(); remplir(p);
+        })),
+        h("div", { class: "sep" }),
+        option(h("b", { style: { color: "#1d4ed8" } }, "*"), "Aide UE (ligne en bleu)", x.ue, () => { x.ue = !x.ue; M.ajouterPlat(biblio, x); modifie(); dessiner(); remplir(p); }),
+        h("div", { class: "sep" }),
+        option(h("span", { html: icon("alert").innerHTML, style: { color: "var(--danger)" } }), "Vider la ligne", false, () => {
+          Object.assign(x, M.ligneVide()); modifie(); dessiner(); fermerPop();
+        }, "danger"));
+    };
+    ouvrirPop(btn, remplir);
+  }
+
+  function popJour(btn) {
+    const date = btn.dataset.date;
+    const j = M.jour(menu, date);
+    const titre = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${date}T00:00:00`));
+    const remplir = (p) => {
+      const ferme = M.estFerme(j, date);
+      p.replaceChildren(h("h4", {}, titre),
+        option(h("span", { html: ICONES.feuille, style: { color: "#16a34a" } }), "Menu végétarien", j.veg, () => { j.veg = !j.veg; modifie(); dessiner(); remplir(p); }),
+        option(h("span", { html: ICONES.gateau, style: { color: "#db2777" } }), "Journée anniversaire", j.anniv, () => { j.anniv = !j.anniv; modifie(); dessiner(); remplir(p); }),
+        h("div", { class: "sep" }),
+        option(h("span", { html: icon("calendar").innerHTML, style: { color: "#64748b" } }), "Pas de service (férié…)", ferme, () => { j.ferme = !ferme; modifie(); dessiner(); remplir(p); }),
+        h("div", { class: "sep" }),
+        option(h("span", { html: icon("alert").innerHTML, style: { color: "var(--danger)" } }), "Vider la journée", false, async () => {
+          fermerPop();
+          if (!(await confirmer("Vider cette journée ?", `Tous les plats du ${titre} seront effacés.`, { ok: "Vider", danger: true }))) return;
+          delete menu.jours[date]; modifie(); dessiner();
+        }, "danger"));
+    };
+    ouvrirPop(btn, remplir);
+  }
+
+  // ---------- Clics ----------
+  scene.addEventListener("click", (e) => {
+    if (justeGlisse) return;
+    const el = e.target.closest("[data-act]");
+    if (!el || e.target.closest(".mn-edition, .mn-ligne.edit")) return;
+    const act = el.dataset.act;
+    if (act === "ligne") editerLigne(el);
+    else if (act === "labels") { e.stopPropagation(); popLabels(el); }
+    else if (act === "jour") { e.stopPropagation(); popJour(el); }
+    else if (act === "titre") editerTexte(el, menu.titre || M.titreDefaut(menu.mois), (v) => { menu.titre = v === M.titreDefaut(menu.mois) ? "" : v; });
+    else if (act === "vac-titre") { const v = M.vacances(menu, el.dataset.cle); editerTexte(el, v.titre || "Bonnes vacances !", (t) => { v.titre = t; }); }
+    else if (act === "vac-ajout") ouvrirGalerie(el.dataset.cle);
+    else if (act === "decor-suppr") { M.vacances(menu, el.dataset.cle).decor.splice(Number(el.dataset.decor), 1); modifie(); dessiner(); }
+  });
+  const fermerSurClic = (e) => { if (pop && !pop.contains(e.target) && !e.target.closest("[data-act=labels],[data-act=jour]")) fermerPop(); };
+  const surTouche = (e) => { if (e.key === "Escape") fermerPop(); };
+  document.addEventListener("mousedown", fermerSurClic);
+  document.addEventListener("keydown", surTouche);
+  const surResize = () => { if (menu) dessiner(); };
+  window.addEventListener("resize", surResize);
+
+  // ---------- Appui long : déplacer une ligne (échange avec la ligne visée) ----------
+  scene.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    const decor = e.target.closest(".mn-decor");
+    if (decor) { glisserDecor(e, decor); return; }
+    const li = e.target.closest(".mn-ligne");
+    if (!li || e.target.closest("button, input")) return;
+    const x0 = e.clientX, y0 = e.clientY;
+    let actif = false, cible = null, fantome = null;
+    const placer = (x, y) => { if (fantome) { fantome.style.left = `${x}px`; fantome.style.top = `${y}px`; } };
+    const minuteur = setTimeout(() => {
+      actif = true;
+      fermerPop();
+      li.classList.add("source");
+      document.body.classList.add("mn-glisse");
+      const x = M.jour(menu, li.dataset.date).lignes[Number(li.dataset.i)];
+      fantome = h("div", { class: "mn-fantome" }, x.t || M.LIGNES[Number(li.dataset.i)]);
+      document.body.append(fantome);
+      placer(x0, y0);
+      navigator.vibrate?.(15);
+    }, 420);
+    const bouge = (ev) => {
+      if (!actif) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 6) fin(); return; }
+      ev.preventDefault();
+      placer(ev.clientX, ev.clientY);
+      const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".mn-ligne");
+      const nouvelle = el && el !== li ? el : null;
+      if (cible !== nouvelle) { cible?.classList.remove("cible"); cible = nouvelle; cible?.classList.add("cible"); }
+    };
+    const leve = () => {
+      if (actif) {
+        justeGlisse = true; setTimeout(() => { justeGlisse = false; }, 60);
+        if (cible) echanger(li, cible);
+      }
+      fin();
+    };
+    const fin = () => {
+      clearTimeout(minuteur);
+      window.removeEventListener("pointermove", bouge);
+      window.removeEventListener("pointerup", leve);
+      window.removeEventListener("pointercancel", fin);
+      li.classList.remove("source"); cible?.classList.remove("cible"); fantome?.remove();
+      document.body.classList.remove("mn-glisse");
+    };
+    window.addEventListener("pointermove", bouge, { passive: false });
+    window.addEventListener("pointerup", leve);
+    window.addEventListener("pointercancel", fin);
+  });
+
+  function echanger(a, b) {
+    const la = M.jour(menu, a.dataset.date).lignes, ia = Number(a.dataset.i);
+    const lb = M.jour(menu, b.dataset.date).lignes, ib = Number(b.dataset.i);
+    [la[ia], lb[ib]] = [lb[ib], la[ia]];
+    modifie(); dessiner();
+    for (const [d, i] of [[a.dataset.date, ia], [b.dataset.date, ib]]) {
+      scene.querySelector(`.mn-ligne[data-date="${d}"][data-i="${i}"]`)?.classList.add("permute");
+    }
+  }
+
+  // ---------- Images de vacances : déplacer / redimensionner ----------
+  function glisserDecor(e, el) {
+    if (e.target.closest(".mn-decor-x")) return;
+    e.preventDefault();
+    const cle = el.dataset.cle, n = Number(el.dataset.decor);
+    const d = M.vacances(menu, cle).decor[n];
+    const encart = el.closest(".mn-encart").getBoundingClientRect();
+    const redim = !!e.target.closest(".mn-decor-poignee");
+    const x0 = e.clientX, y0 = e.clientY, depart = { ...d };
+    el.classList.add("actif");
+    const bouge = (ev) => {
+      const dx = ((ev.clientX - x0) / encart.width) * 100, dy = ((ev.clientY - y0) / encart.height) * 100;
+      if (redim) { d.w = Math.round(Math.min(100, Math.max(4, depart.w + dx)) * 10) / 10; el.style.width = `${d.w}%`; }
+      else {
+        d.x = Math.round(Math.min(98, Math.max(-30, depart.x + dx)) * 10) / 10;
+        d.y = Math.round(Math.min(98, Math.max(-60, depart.y + dy)) * 10) / 10;
+        el.style.left = `${d.x}%`; el.style.top = `${d.y}%`;
+      }
+    };
+    const leve = () => {
+      window.removeEventListener("pointermove", bouge); window.removeEventListener("pointerup", leve);
+      el.classList.remove("actif");
+      if (JSON.stringify(d) !== JSON.stringify(depart)) modifie();
+    };
+    window.addEventListener("pointermove", bouge);
+    window.addEventListener("pointerup", leve);
+  }
+
+  // ---------- Bibliothèque d'images (décorations et logos) ----------
+  async function importer(fichiers) {
+    const ajoutees = [];
+    for (const f of fichiers) {
+      try {
+        const { blob, largeur, hauteur } = await compresser(f);
+        const id = crypto.randomUUID().replace(/-/g, "").slice(0, 20);
+        const octets = new Uint8Array(await blob.arrayBuffer());
+        const info = { nom: f.name.slice(0, 80), type: blob.type, largeur, hauteur };
+        await store.creerImageMenu(id, info, octets);
+        imagesInfo.push({ id, ...info, taille: octets.length });
+        images.set(id, await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); }));
+        ajoutees.push(id);
+      } catch (e) {
+        console.error(e);
+        toast(e?.code === "permission-denied" ? "Refusé par Firebase : mettez à jour les règles de sécurité." : `Image « ${f.name} » impossible à importer.`, "error");
+      }
+    }
+    if (ajoutees.length) toast(`${ajoutees.length} image${ajoutees.length > 1 ? "s" : ""} ajoutée${ajoutees.length > 1 ? "s" : ""} à la bibliothèque`);
+    return ajoutees;
+  }
+
+  function modal(titre, texte, contenu, actions) {
+    const fermer = () => { back.remove(); document.removeEventListener("keydown", esc); };
+    const esc = (e) => { if (e.key === "Escape") fermer(); };
+    const back = h("div", { class: "modal-back", onclick: (e) => e.target === back && fermer() },
+      h("div", { class: "modal large card", role: "dialog", "aria-modal": "true" },
+        h("h3", {}, titre), texte ? h("p", {}, texte) : null, contenu,
+        h("div", { class: "actions" }, ...(actions ? actions(fermer) : []), h("button", { class: "btn", onclick: fermer }, "Fermer"))));
+    document.body.append(back);
+    document.addEventListener("keydown", esc);
+    return fermer;
+  }
+
+  async function ouvrirGalerie(cle) {
+    await charger(imagesInfo.map((x) => x.id));
+    const grille = h("div", { class: "mn-galerie" });
+    const input = h("input", { type: "file", accept: "image/*", multiple: true, class: "sr-only" });
+    let fermer;
+    const remplir = () => {
+      grille.replaceChildren(...(imagesInfo.length ? imagesInfo.map((im) => h("div", { class: "mn-vignette", title: im.nom, onclick: () => {
+        const v = M.vacances(menu, cle);
+        v.decor.push({ id: im.id, x: 8 + (v.decor.length * 14) % 70, y: 12, w: 14 });
+        modifie(); dessiner(); fermer();
+      } },
+      h("img", { src: images.get(im.id) || "", alt: im.nom }),
+      h("button", { class: "x", title: "Supprimer de la bibliothèque", onclick: async (e) => {
+        e.stopPropagation();
+        if (!(await confirmer("Supprimer cette image ?", "Elle disparaîtra de la bibliothèque et des menus qui l'utilisent.", { ok: "Supprimer", danger: true }))) return;
+        try { await store.supprimerImageMenu(im.id); imagesInfo = imagesInfo.filter((x) => x.id !== im.id); images.delete(im.id); remplir(); dessiner(); }
+        catch (err) { console.error(err); toast("Suppression impossible", "error"); }
+      } }, "×"))) : [h("p", { class: "note" }, "Aucune image pour l'instant : importez vos décorations (sapin, soleil, citrouille…).")]));
+    };
+    input.addEventListener("change", async () => {
+      const ids = await importer([...input.files]); input.value = "";
+      remplir();
+      if (ids.length === 1) { const v = M.vacances(menu, cle); v.decor.push({ id: ids[0], x: 8 + (v.decor.length * 14) % 70, y: 12, w: 14 }); modifie(); dessiner(); fermer(); }
+    });
+    remplir();
+    fermer = modal("Ajouter une image", "Choisissez une image de votre bibliothèque, ou importez-en une nouvelle. Vous pourrez ensuite la déplacer et l'agrandir dans l'encart.",
+      h("div", {}, input, grille), () => [h("button", { class: "btn primary", onclick: () => input.click() }, ico("upload"), "Importer des images")]);
+  }
+
+  async function ouvrirLogos() {
+    await charger(imagesInfo.map((x) => x.id));
+    const liste = h("div", {});
+    const input = h("input", { type: "file", accept: "image/*", multiple: true, class: "sr-only" });
+    const place = (id) => (config.gauche.includes(id) ? "gauche" : config.droite.includes(id) ? "droite" : config.pied.includes(id) ? "pied" : "");
+    const remplir = () => {
+      const tousLogos = [...M.LOGOS_INTEGRES.map((x) => ({ id: x.id, l: x.l, src: x.src })),
+        ...imagesInfo.map((im) => ({ id: `img:${im.id}`, l: im.nom, src: images.get(im.id) }))];
+      liste.replaceChildren(...tousLogos.map((lg) => {
+        const sel = h("select", { onchange: async () => {
+          for (const k of ["gauche", "droite", "pied"]) config[k] = config[k].filter((x) => x !== lg.id);
+          if (sel.value) config[sel.value].push(lg.id);
+          try { await store.enregistrerConfigMenus(config); dessiner(); }
+          catch (e) { console.error(e); toast("Enregistrement des logos impossible", "error"); }
+        } }, [["", "Non affiché"], ["gauche", "En-tête, à gauche"], ["droite", "En-tête, à droite"], ["pied", "Bandeau du bas"]].map(([v, t]) => h("option", { value: v, selected: place(lg.id) === v }, t)));
+        return h("div", { class: "mn-logo-ligne" }, h("span", { class: "ic" }, lg.src ? h("img", { src: lg.src, alt: "" }) : null), h("span", { class: "nom" }, lg.l), sel);
+      }));
+    };
+    input.addEventListener("change", async () => { await importer([...input.files]); input.value = ""; remplir(); });
+    remplir();
+    modal("Logos de la mise en page", "En-tête : la mairie à gauche, les labels à droite. Bandeau du bas : les partenaires. Valable pour tous les menus.",
+      h("div", {}, input, liste), () => [h("button", { class: "btn", onclick: () => input.click() }, ico("upload"), "Importer un logo")]);
+  }
+
+  // ---------- Exports ----------
+  async function rendreExport() {
+    await flush();
+    const el = rendreMenu(menu, { edition: false, config, images });
+    const boite = h("div", { class: "rapport hors-ecran", "aria-hidden": "true" }, el);
+    document.querySelector(".rapport")?.remove();
+    document.body.append(boite);
+    await Promise.all([...boite.querySelectorAll("img")].map((i) => i.decode().catch(() => {})));
+    await document.fonts?.ready;
+    ajusterTaille(el);
+    return boite;
+  }
+  async function exporterPdf() {
+    try {
+      const boite = await rendreExport();
+      const titre = document.title;
+      document.title = `Menus_${menu.mois}`;
+      document.body.classList.add("impression-rapport");
+      window.addEventListener("afterprint", () => { document.body.classList.remove("impression-rapport"); boite.remove(); document.title = titre; }, { once: true });
+      window.print();
+    } catch (e) { console.error(e); toast("Impossible de préparer le PDF", "error"); }
+  }
+  async function exporterPng() {
+    let boite;
+    try {
+      toast("Préparation de l'image…");
+      boite = await rendreExport();
+      if (!window.html2canvas) await new Promise((ok, ko) => document.head.append(h("script", { src: "js/vendor/html2canvas.min.js", onload: ok, onerror: ko })));
+      const el = boite.firstChild;
+      const canvas = await window.html2canvas(el, { scale: 3, backgroundColor: "#ffffff", logging: false, width: el.offsetWidth, height: el.offsetHeight, windowWidth: el.offsetWidth });
+      const blob = await new Promise((ok) => canvas.toBlob(ok, "image/png"));
+      const url = URL.createObjectURL(blob);
+      const a = h("a", { href: url, download: `Menus_${menu.mois}.png` });
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      toast("Image téléchargée");
+    } catch (e) { console.error(e); toast("Impossible de créer l'image", "error"); }
+    boite?.remove();
+  }
+
+  await ouvrirMois(mois0);
+  return {
+    flush,
+    pending: () => !!timer || enCours,
+    destroy: () => {
+      fermerPop(); fermerSugg();
+      document.removeEventListener("mousedown", fermerSurClic);
+      document.removeEventListener("keydown", surTouche);
+      window.removeEventListener("resize", surResize);
+    },
+  };
+}
+
+/** Compression d'une image importée (≤ 1000 px, WebP, < 850 Ko). */
+async function compresser(fichier) {
+  const bmp = await createImageBitmap(fichier);
+  let max = 1000;
+  for (let essai = 0; essai < 6; essai++) {
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    let blob = await new Promise((ok) => c.toBlob(ok, "image/webp", 0.86));
+    if (!blob || blob.type !== "image/webp") blob = await new Promise((ok) => c.toBlob(ok, "image/png"));
+    if (blob.size < 850000) return { blob, largeur: c.width, hauteur: c.height };
+    max = Math.round(max * 0.72);
+  }
+  throw new Error("Image trop lourde");
+}
+
+/** Écran affiché tant que les règles Firebase des menus ne sont pas publiées. */
+function alerteRegles() {
+  const btnCopier = h("button", { class: "btn primary", onclick: async () => {
+    try {
+      const txt = await (await fetch("firestore.rules", { cache: "no-store" })).text();
+      await navigator.clipboard.writeText(txt);
+      toast("Règles copiées : collez-les dans Firebase > Firestore > Règles, puis Publier");
+    } catch { toast("Copie impossible : ouvrez le fichier firestore.rules du dépôt", "error"); }
+  } }, ico("download"), "Copier les nouvelles règles");
+  return h("div", { class: "card empty" },
+    h("div", { class: "ico", html: icon("shield").innerHTML }),
+    h("h3", {}, "Une étape dans Firebase avant d'utiliser les menus"),
+    h("p", {}, "Les menus sont enregistrés dans de nouvelles collections : il faut mettre à jour les règles de sécurité une fois. Copiez-les, puis dans Firebase : Firestore Database > Règles > tout remplacer > Publier."),
+    btnCopier);
+}

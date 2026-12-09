@@ -85,6 +85,44 @@ service cloud.firestore {
         && request.resource.data.maj == request.time;
     }
 
+    // Créateur de menus : un document par mois (AAAA-MM).
+    match /menus/{id} {
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner()
+        && id.matches('^20[0-9]{2}-[01][0-9]$')
+        && request.resource.data.keys().hasOnly(['mois', 'titre', 'semaines', 'jours', 'vacances', 'maj'])
+        && request.resource.data.mois == id
+        && request.resource.data.titre is string
+        && request.resource.data.semaines is list
+        && request.resource.data.jours is map
+        && request.resource.data.vacances is map
+        && request.resource.data.maj == request.time;
+    }
+    // Images importées (décorations, logos) : fiche + contenu (< 1 Mo).
+    match /imagesMenus/{id} {
+      allow read, delete: if isOwner();
+      allow create: if isOwner()
+        && request.resource.data.keys().hasOnly(['nom', 'type', 'largeur', 'hauteur', 'taille', 'maj'])
+        && request.resource.data.type in ['image/webp', 'image/png', 'image/jpeg']
+        && request.resource.data.maj == request.time;
+    }
+    match /imagesMenusData/{id} {
+      allow read, delete: if isOwner();
+      allow create: if isOwner()
+        && request.resource.data.keys().hasOnly(['data', 'maj'])
+        && request.resource.data.data is bytes
+        && request.resource.data.data.size() < 1000000
+        && request.resource.data.maj == request.time;
+    }
+    // Réglages : logos de la mise en page des menus.
+    match /config/{id} {
+      allow read: if isOwner();
+      allow write: if isOwner() && id == 'menus'
+        && request.resource.data.keys().hasOnly(['gauche', 'droite', 'pied', 'maj'])
+        && request.resource.data.gauche is list && request.resource.data.droite is list && request.resource.data.pied is list
+        && request.resource.data.maj == request.time;
+    }
+
     // Tout le reste : interdit.
     match /{document=**} {
       allow read, write: if false;

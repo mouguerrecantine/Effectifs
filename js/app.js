@@ -13,6 +13,7 @@ const ROUTES = {
   repas: { title: "Repas & goûters", icon: "repas", color: "--c-scolaire", view: () => import("./views/saisie-repas.js") },
   mercredis: { title: "Mercredis", icon: "mercredi", color: "--c-mercredis", view: () => import("./views/saisie-mercredis.js") },
   vacances: { title: "Vacances", icon: "vacances", color: "--c-vacances", view: () => import("./views/saisie-vacances.js") },
+  menus: { title: "Menus", icon: "menu", color: "--c-gouters", view: () => import("./views/menus.js") },
   parametres: { title: "Paramètres", icon: "settings", view: () => import("./views/parametres.js") },
 };
 
@@ -74,7 +75,8 @@ function renderShell(user) {
     brand(),
     h("nav", { class: "nav" },
       h("div", { class: "nav-title" }, "Vue d'ensemble"), nav("tableau-de-bord"), nav("bilan"),
-      h("div", { class: "nav-title" }, "Saisie"), nav("repas"), nav("mercredis"), nav("vacances")),
+      h("div", { class: "nav-title" }, "Saisie"), nav("repas"), nav("mercredis"), nav("vacances"),
+      h("div", { class: "nav-title" }, "Cuisine"), nav("menus")),
     h("div", { class: "spacer" }),
     h("div", { class: "account nav" },
       h("div", { class: "email", title: user.email }, user.email),
