@@ -8,6 +8,7 @@ import { classerAvecIA, ErreurIA, telechargerEpack, nomFichierEpack, pointsAtten
 import { lireCleApi, lireModeleIA, enregistrerModeleSecours, lirePointIA, enregistrerPointIA } from "../cle-api.js";
 import { lireMenuExcel, placerSemaines, ErreurImport } from "../menus/import-excel.js";
 import { exporterCanva } from "../menus/canva.js";
+import * as D from "../menus/diet.js";
 
 const POUBELLE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>';
 const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
@@ -49,6 +50,9 @@ export async function render(page, { year, store, auth, setSubtitle }) {
   let menu = null;
   let timer = null, enCours = false, justeGlisse = false, pop = null, sugg = null;
   let modeEpack = false, iaEnCours = false, nbHistorique = 0, messageIA = "";
+  // Règles diet : résultat du dernier contrôle (mois affiché), empreinte du menu à ce moment, règle surlignée
+  let diet = null, dietSig = "", dietOuvert = false, dietEnCours = false, dietMsg = "", dietCible = "";
+  const bandeauDiet = h("div", { class: "mn-diet", hidden: true });
   const barreEpack = h("div", { class: "mn-epack-bar", hidden: true });
   const inputExcel = h("input", { type: "file", accept: ".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", hidden: true,
     onchange: () => { const f = inputExcel.files[0]; inputExcel.value = ""; if (f) importerExcel(f); } });
@@ -63,12 +67,13 @@ export async function render(page, { year, store, auth, setSubtitle }) {
       h("div", { style: { display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" } }, statut,
         h("button", { class: "btn btn-ia", onclick: () => genererEpack(), title: "L'IA propose une température pour chaque plat" },
           h("span", { html: ETINCELLES, style: { display: "inline-flex" } }), "Générer Epack"),
+        h("button", { class: "btn btn-diet", onclick: () => controlerDiet(), title: "Vérifier les règles diet du menu (friture, crudités, poisson…)" }, ico("shield"), "Contrôler diet"),
         h("button", { class: "btn btn-epack", onclick: () => basculerEpack(), title: "Vérifier ou saisir les températures à la main" }, ico("edit"), "Éditer Epack"),
         btn("Importer Excel", "upload", () => inputExcel.click()),
         btn("Logos", "settings", ouvrirLogos),
         btn("Image PNG", "download", exporterPng), btn("Exporter Canva", "download", exporterVersCanva),
         btn("Exporter en PDF", "print", exporterPdf, "btn primary"))),
-    barreSemaines, barreEpack, scene, inputExcel,
+    barreSemaines, bandeauDiet, barreEpack, scene, inputExcel,
     h("p", { class: "mn-aide" }, "Astuce : en tapant un plat déjà utilisé, l'app le propose avec ses labels. Les modifications sont enregistrées automatiquement."));
 
   const setStatut = (etat) => {
@@ -85,6 +90,7 @@ export async function render(page, { year, store, auth, setSubtitle }) {
     await flush();
     fermerPop();
     mois0 = m0;
+    diet = null; dietOuvert = false; dietCible = "";
     const cle = M.cleMois(year, mois0);
     menu = M.normaliser(tous.find((x) => x.mois === cle) || null, cle);
     await charger(Object.values(menu.vacances).flatMap((v) => v.decor.map((d) => d.id)));
@@ -106,10 +112,12 @@ export async function render(page, { year, store, auth, setSubtitle }) {
       h("span", { class: "etat" }, s.type === "vacances" ? "Vacances" : "Menu"));
     }));
     page.querySelector(".btn-epack")?.classList.toggle("actif", modeEpack);
+    dessinerDiet();
     dessinerBarreEpack();
     const el = rendreMenu(menu, { edition: true, epack: modeEpack, config, images });
     el.style.zoom = "";
     scene.replaceChildren(el);
+    surlignerDiet();
     ajusterTaille(el);
     ajusterZoom();
   }
@@ -549,6 +557,89 @@ export async function render(page, { year, store, auth, setSubtitle }) {
     M.masquerEnTrop(menu.semaines);
     modifie(); dessiner();
     toast("Menu importé : vérifiez-le, il est déjà enregistré");
+  }
+
+  // ---------- Règles diet ----------
+  function surlignerDiet() {
+    scene.querySelectorAll(".mn-ligne.diet-cible").forEach((e) => e.classList.remove("diet-cible"));
+    const r = dietOuvert && diet?.resultats.find((x) => x.id === dietCible);
+    for (const l of r ? r.lignes : []) scene.querySelector(`.mn-ligne[data-date="${l.date}"][data-i="${l.i}"]`)?.classList.add("diet-cible");
+  }
+
+  function dessinerDiet() {
+    bandeauDiet.hidden = !dietOuvert;
+    if (!dietOuvert) return;
+    const nomMois = M.titreDefaut(menu.mois).replace("Menus de ", "");
+    const fermer = h("button", { class: "mn-diet-x", title: "Fermer le bandeau", onclick: () => { dietOuvert = false; dietCible = ""; dessinerDiet(); surlignerDiet(); }, html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>' });
+    if (dietEnCours || !diet) {
+      bandeauDiet.replaceChildren(h("div", { class: "mn-diet-tete" }, h("b", {}, `Règles diet — ${nomMois}`),
+        h("span", { class: "mn-epack-ia" }, pointsAttente(), dietMsg || "L'IA analyse les plats"), fermer));
+      return;
+    }
+    const alertes = diet.resultats.filter((r) => r.statut !== "ok");
+    const oks = diet.resultats.filter((r) => r.statut === "ok");
+    const perime = D.signatureDiet(menu) !== dietSig;
+    const ligneRegle = (r) => h("button", { class: `mn-diet-r ${r.statut}${dietCible === r.id ? " cible" : ""}`, title: r.lignes.length ? "Cliquer pour surligner les plats concernés" : "",
+      onclick: () => { dietCible = dietCible === r.id ? "" : r.id; dessinerDiet(); surlignerDiet(); } },
+      h("span", { class: "pt" }), h("b", {}, r.l), h("span", { class: "t" }, r.texte));
+    const nbAlertes = alertes.filter((r) => r.statut === "alerte").length;
+    bandeauDiet.replaceChildren(...[
+      h("div", { class: "mn-diet-tete" },
+        h("b", {}, `Règles diet — ${nomMois}`),
+        h("span", { class: `mn-diet-bilan ${nbAlertes ? "ko" : "ok"}` }, nbAlertes ? `${nbAlertes} règle${nbAlertes > 1 ? "s" : ""} non respectée${nbAlertes > 1 ? "s" : ""}` : "Toutes les règles sont respectées"),
+        fermer),
+      perime ? h("div", { class: "mn-diet-perime" }, ico("alert"),
+        h("span", {}, "Le menu a été modifié depuis ce contrôle : les alertes ne tiennent pas compte des derniers changements."),
+        h("button", { class: "btn sm", onclick: () => controlerDiet() }, "Recontrôler")) : null,
+      diet.nonEtiquetees ? h("p", { class: "note" }, `${diet.nonEtiquetees} plat(s) n'ont pas pu être analysés et ne sont pas comptés.`) : null,
+      alertes.length ? h("div", { class: "mn-diet-liste" }, ...alertes.map(ligneRegle)) : null,
+      oks.length ? h("details", { class: "mn-diet-ok", open: !alertes.length || undefined },
+        h("summary", {}, `✓ ${oks.length} règle${oks.length > 1 ? "s" : ""} respectée${oks.length > 1 ? "s" : ""}`),
+        h("div", { class: "mn-diet-liste" }, ...oks.map(ligneRegle))) : null,
+    ].filter(Boolean));
+  }
+
+  /** Étiquette les lignes qui ne le sont pas encore (mémoire, sinon IA en une demande), puis applique les règles. */
+  async function controlerDiet() {
+    if (dietEnCours) return;
+    fermerPop();
+    const lignes = D.lignesDiet(menu);
+    if (!lignes.length) { toast("Ce menu n'a encore aucun plat à contrôler.", "error"); return; }
+    const memoire = D.memoireDiet([...tous.filter((x) => x.mois !== menu.mois), menu]);
+    const aEnvoyer = [];
+    let parMemoire = 0, change = false;
+    for (const l of lignes) {
+      if (D.aJour(l.x, l.i)) continue;
+      const cle = D.cleDiet(l.x, l.i), connu = memoire.get(cle);
+      if (connu) { l.x.diet = [...connu]; l.x.dietT = cle; parMemoire++; change = true; } else aEnvoyer.push(l);
+    }
+    dietOuvert = true;
+    let parIA = 0;
+    if (aEnvoyer.length) {
+      const cle = lireCleApi(auth?.currentUid?.());
+      if (!cle) { toast("Ajoutez votre clé Gemini dans Paramètres › Clé API pour analyser les plats.", "error"); if (!diet) dietOuvert = false; dessinerDiet(); return; }
+      dietEnCours = true; dietMsg = `L'IA analyse ${aEnvoyer.length} plat${aEnvoyer.length > 1 ? "s" : ""}`; dessinerDiet();
+      const nomJour = (iso) => { const d = new Date(`${iso}T00:00:00`); return `${M.JOURS[(d.getDay() + 6) % 7].toLowerCase()} ${d.getDate()}/${d.getMonth() + 1}`; };
+      try {
+        const res = await D.etiqueterAvecIA(
+          aEnvoyer.map((l, id) => ({ id, jour: nomJour(l.date), rang: D.rangTexte(l.i), plat: l.x.t.trim() })),
+          { cle, modele: lireModeleIA(), point: lirePointIA(),
+            onAttente: (sec) => { dietMsg = `Google demande de patienter : nouvel essai dans ${sec} s`; dessinerDiet(); },
+            onModele: (m) => enregistrerModeleSecours(m), onPoint: enregistrerPointIA });
+        aEnvoyer.forEach((l, id) => { const t = res.get(id); if (t) { l.x.diet = t; l.x.dietT = D.cleDiet(l.x, l.i); parIA++; change = true; } });
+      } catch (e) {
+        if (!(e instanceof ErreurIA)) console.error(e);
+        toast(e instanceof ErreurIA ? e.message : "L'IA n'a pas pu analyser les plats.", "error");
+      }
+      dietEnCours = false; dietMsg = "";
+    }
+    if (change) modifie(); // les étiquettes sont enregistrées avec le menu
+    diet = D.evaluer(menu);
+    dietSig = D.signatureDiet(menu);
+    dietCible = "";
+    dessiner();
+    const n = diet.resultats.filter((r) => r.statut === "alerte").length;
+    toast(`Contrôle diet : ${n ? `${n} alerte${n > 1 ? "s" : ""}` : "tout est bon"}${parIA ? ` · ${parIA} plat(s) analysés par l'IA` : ""}${parMemoire ? ` · ${parMemoire} repris de la mémoire` : ""}`, n ? "error" : undefined);
   }
 
   // ---------- Epack ----------

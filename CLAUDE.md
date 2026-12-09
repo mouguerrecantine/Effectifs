@@ -59,7 +59,9 @@ js/menus/rendu.js        page menu A4 paysage (même rendu édition / PDF / PNG)
 js/menus/import-excel.js import d'un menu Excel (.xlsx/.xlsm) : lecteur zip + XML maison (couleurs de fond, images ancrées)
 js/menus/canva.js        export « Canva » : page menu → PowerPoint .pptx A4 paysage (formes, zones de texte, images)
 js/vendor/pptxgen.bundle.js  PptxGenJS 4.0.1 (MIT, chargé à la demande par canva.js)
+js/menus/gemini.js       client Google Gemini partagé (demanderGemini : AI Studio / Vertex, repli de modèle, attentes 429/503)
 js/menus/epack.js        Epack : classement des plats par l'IA (Google Gemini, depuis le navigateur) + fichier Excel au format matrice Epack
+js/menus/diet.js         Contrôle diet : étiquetage des plats par l'IA (Gemini) + règles appliquées par un algorithme pur (evaluer)
 js/views/menus.js        page « Menus » : édition, popups « + », appui long = échanger 2 lignes, images, logos, exports
 css/menus.css            styles du menu (couleurs explicites, pas de color-mix : html2canvas) + outils d'édition
 assets/menus/            logos des labels (fait maison, bio, bio & local, poisson frais, Herriko) + mairie, Ecocert, TBE
@@ -83,7 +85,7 @@ Un document **par jour**, identifiant = date `AAAA-MM-JJ` (pas de doublon possib
 | `vacances/{date}` | `periode` (`hiver/printemps/juillet/aout/toussaint`) + `poussins, jaguars, cobra, passerelle, piqueEnfants, piqueAdultes, animateurs, personnel` |
 | `periodes/{annee}-{periode}` | `annee, periode, debut, fin` (dates d'ouverture d'une période de vacances) |
 | `sauvegardes/{id}` + `sauvegardesContenu/{id}` | fiche (`date, type, nb, taille`) + `contenu` (Bytes gzip) — voir § 8 |
-| `menus/{AAAA-MM}` | `mois, titre, semaines[{lundi, type: menu|vacances}], jours{date: {veg, anniv, ferme?, lignes[6 × {t, l[labels], ue, temp?, doute?}]}}, vacances{lundi: {titre, decor[{id, x, y, w %}]}}` |
+| `menus/{AAAA-MM}` | `mois, titre, semaines[{lundi, type: menu|vacances}], jours{date: {veg, anniv, ferme?, lignes[6 × {t, l[labels], ue, temp?, doute?, diet?[tags], dietT?}]}}, vacances{lundi: {titre, decor[{id, x, y, w %}]}}` |
 | `imagesMenus/{id}` + `imagesMenusData/{id}` | images importées (décors, logos) : fiche (`nom, type, largeur, hauteur, taille`) + `data` (Bytes WebP ≤ 1000 px, < 1 Mo) |
 | `epackHistorique/{AAAA-MM_AAAAMMJJ-HHMMSS}` | fichiers Epack téléchargés : `mois, date, nb, lignes[{d, m: S|G, p, t}]` (≤ 400, création/suppression seulement) |
 | `config/menus` | logos de la mise en page : `gauche, droite, pied` (ids `asset:…` ou `img:<id>`) + `masques` (plats retirés de la bibliothèque) |
@@ -187,6 +189,18 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus », pu
    DLC livraison -1, profils chaud 63/170, froid 0/6, surgelé -20/-8, **ambiant = règle froid 0/6** ; feuille « Worksheet » :
    stickers 2) ; « * » gardé pour l'Aide UE ; lignes sans température exportées en froid (après confirmation). Chaque
    téléchargement est enregistré dans `epackHistorique` (« Historique » : retélécharger, supprimer).
+   **« Contrôler diet »** (bouton rouge à côté de « Générer Epack », `js/menus/diet.js`) : l'IA (Gemini, une seule demande)
+   étiquette chaque plat (`friture, entree_grasse, crudite, fruit_cru_compote, poisson, viande, viande_noble, legume_cuit,
+   feculent, fromage, laitage, dessert_gras`, plusieurs possibles) ; étiquettes **enregistrées dans la ligne** (`diet` + `dietT`
+   = `groupe|texte normalisé` : si le texte change, la ligne est renvoyée à l'IA ; sinon réutilisée). Mémoire : un plat
+   identique déjà étiqueté (autres mois) n'est pas renvoyé. Puis `evaluer(menu)` (algorithme pur) applique les règles sur le
+   **mois affiché**, goûters exclus, semaines « Menu » seulement (partielles comprises), jours servis et non libres :
+   friture ≤ 4, entrée grasse (> 15 % lipides) ≤ 4, crudités en entrée ≥ 10, desserts fruit cru/compote ≥ 8, viandes nobles
+   ≥ 4, légumes cuits (hors secs) ≥ 10, légumes secs/féculents ≥ 10, fromages ≥ 8, laitages ≥ 6, desserts gras ≤ 4,
+   poisson (pané compris) ≥ 1 / semaine, journée végétarienne (bouton vert) ≥ 1 / semaine ; + cohérence : journée marquée
+   végétarienne avec viande/poisson = alerte, journée sans viande ni poisson non marquée = info. Bandeau en haut du menu
+   (fermable) : alertes rouges, « ✓ N règles respectées » repliable, clic sur une règle = plats concernés surlignés ;
+   menu modifié depuis le contrôle (`signatureDiet`) → avertissement + « Recontrôler » (seules les lignes changées partent à l'IA).
 7. **Paramètres** — sauvegardes, import JSON, compte, règles Firebase, et **« Clé API Gemini »** (utilisée par Epack) : saisie par l'utilisateur,
    stockée **uniquement dans le navigateur** (`localStorage` `eff.cleApi.<uid>`, `js/cle-api.js` : `lireCleApi(uid)`),
    jamais envoyée à Firebase ni incluse dans les sauvegardes ; affichage masqué (4 derniers caractères). Pas de choix de

@@ -121,6 +121,7 @@ export function pourEnregistrer(menu) {
     const lignes = j.lignes.map((x) => ({
       t: (x.t || "").trim(), l: x.l || [], ue: !!x.ue,
       ...(x.temp ? { temp: x.temp } : {}), ...(x.temp && x.doute ? { doute: true } : {}),
+      ...(Array.isArray(x.diet) && x.dietT ? { diet: [...x.diet], dietT: x.dietT } : {}), // étiquettes « règles diet »
     }));
     const utile = j.veg || j.anniv || j.libre || j.ferme !== undefined || lignes.some((x) => x.t || x.l.length || x.ue);
     if (utile) {
