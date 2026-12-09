@@ -499,7 +499,7 @@ export async function render(page, { year, store, auth, setSubtitle }) {
     try { analyse = await lireMenuExcel(fichier); }
     catch (e) { if (!(e instanceof ErreurImport)) console.error(e); toast(e instanceof ErreurImport ? e.message : "Fichier Excel illisible.", "error"); return; }
     const lundis = M.semainesDuMois(menu.mois);
-    const placees = placerSemaines(analyse, lundis);
+    const { placees, vacances: vac, parOrdre } = placerSemaines(analyse, lundis);
     const nomMois = M.titreDefaut(menu.mois).replace("Menus de ", "");
     if (!placees.length) {
       const lu = analyse.mois !== null ? ` Le titre du fichier parle de ${["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"][analyse.mois]} : choisissez ce mois avec les pastilles, puis réimportez.` : "";
@@ -507,7 +507,6 @@ export async function render(page, { year, store, auth, setSubtitle }) {
       return;
     }
     const fmt = (iso) => { const d = new Date(`${iso}T00:00:00`); return `${d.getDate()} ${["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."][d.getMonth()]}`; };
-    const vac = analyse.vacances ? lundis.filter((l) => !placees.some((p) => p.lundi === l)) : [];
     const jours = placees.flatMap((p) => p.jours);
     const nbPlats = jours.reduce((n, j) => n + j.lignes.filter((x) => x.t).length, 0);
     const nbUe = jours.reduce((n, j) => n + j.lignes.filter((x) => x.t && x.ue).length, 0);
@@ -521,7 +520,8 @@ export async function render(page, { year, store, auth, setSubtitle }) {
       ligne("Labels reconnus", String(analyse.labels)),
       ligne("Aide UE (*)", String(nbUe)),
       ligne("Journées végétariennes", String(nbVeg)),
-      analyse.semaines.length > placees.length ? h("p", { class: "note" }, `${analyse.semaines.length - placees.length} semaine(s) du fichier ne tombent pas en ${nomMois} : ignorées.`) : null,
+      parOrdre ? h("p", { class: "note" }, `Les dates du fichier ne correspondent pas à ${nomMois} : les semaines sont placées dans l'ordre du fichier (1re semaine du fichier = semaine du ${fmt(lundis[0])}).`) : null,
+      analyse.semaines.length > placees.length ? h("p", { class: "note" }, `${analyse.semaines.length - placees.length} semaine(s) du fichier en trop pour ${nomMois} : ignorée(s).`) : null,
       dejaRempli ? h("p", { class: "mn-import-alerte" }, "Ces semaines contiennent déjà des plats : ils seront remplacés par ceux du fichier.") : null);
     modal(`Importer « ${fichier.name} » dans ${nomMois}`, "Vérifiez ce qui a été lu dans le fichier :", resume, (fermer) => [
       h("button", { class: "btn primary", onclick: () => { fermer(); appliquerImport(placees, vac); } }, ico("upload"), "Importer"),

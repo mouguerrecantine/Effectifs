@@ -164,8 +164,9 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus », pu
    **« Importer Excel »** : lit un menu au format du classeur habituel (en-têtes « Lundi 30 | Mardi 1… » puis 6 lignes ;
    « * » ou fond bleu sur dessert/goûter = Aide UE ; fond vert = journée végétarienne ; logos ancrés sur une case = labels,
    reconnus par empreinte SHA-256 apprise dans la légende du bas (« FAIT MAISON », « Bio »…) ou celles du modèle ; encart
-   « VACANCES » = semaines absentes du fichier en vacances). Semaines rattachées au mois affiché par les numéros de jour
-   (sinon message avec le mois lu dans le titre). Aperçu (semaines, plats, labels, UE, végétarien, alerte si des plats seront
+   « VACANCES » = semaines absentes du fichier en vacances). Semaines rattachées au mois affiché par les numéros de jour ;
+   si les dates ne correspondent pas toutes : **dans l'ordre du fichier** (1re semaine du fichier = 1re semaine du mois ; un
+   encart « VACANCES » entre deux semaines occupe une semaine, après la dernière = semaines restantes en vacances), signalé dans l'aperçu. Aperçu (semaines, plats, labels, UE, végétarien, alerte si des plats seront
    remplacés) puis import ; plats ajoutés à la bibliothèque, températures reprises de la mémoire. **Pas de SheetJS en lecture**
    (`DecompressionStream("deflate-raw")` + `DOMParser`). Ancien format .xls refusé (message « Enregistrer sous .xlsx »).
    **La page A4 occupe toute la largeur disponible** (`ajusterZoom` : CSS `zoom` = largeur de la scène / largeur A4, max 2,2,

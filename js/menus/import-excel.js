@@ -198,6 +198,7 @@ export async function lireMenuExcel(fichier) {
   const semaines = entetes.map((e, n) => {
     const fin = Math.min(e.r + 6, (entetes[n + 1]?.r ?? Infinity) - 1);
     return {
+      r: e.r,
       jours: e.jours.map(({ j, num, k }) => {
         const lignes = [];
         let veg = false;
@@ -232,21 +233,41 @@ export async function lireMenuExcel(fichier) {
 
   // Encart vacances, mois du titre
   let vacances = false, mois = null;
+  const encarts = new Set(); // lignes des encarts « VACANCES » (pour placer les semaines dans l'ordre du fichier)
   for (const [cle, c] of cell) {
     const t = sansAccent(c.val);
-    if (/\bvacances\b/.test(t) && !casesPlats.has(cle)) vacances = true;
+    if (/\bvacances\b/.test(t) && !casesPlats.has(cle)) { vacances = true; encarts.add(Number(cle.split(",")[0])); }
     if (mois === null && /\bmenus?\b/.test(t)) { const i = MOIS.findIndex((m) => new RegExp(`\\b${m}\\b`).test(t)); if (i >= 0) mois = i; }
   }
-  return { semaines, vacances, mois, labels: nbLabels };
+  return { semaines, vacances, encarts: [...encarts].sort((a, b) => a - b), mois, labels: nbLabels };
 }
 
-/** Rattache les semaines du fichier aux lundis du mois (d'après les numéros de jour des en-têtes). */
+/**
+ * Rattache les semaines du fichier aux lundis du mois. D'abord d'après les numéros de jour des en-têtes ;
+ * si les dates ne correspondent pas toutes (modèle recopié d'un autre mois…), dans l'ordre du fichier :
+ * 1re semaine du fichier = 1re semaine du mois, etc. Un encart « VACANCES » placé entre deux semaines
+ * occupe une semaine ; s'il est après la dernière, les semaines restantes du mois sont des vacances.
+ * Renvoie { placees: [{ lundi, jours }], vacances: [lundis], parOrdre }.
+ */
 export function placerSemaines(analyse, lundis) {
   const plus = (iso, n) => { const d = new Date(`${iso}T00:00:00`); d.setDate(d.getDate() + n); return d; };
-  const out = [];
+  const parDate = [];
   for (const s of analyse.semaines) {
     const lundi = lundis.find((l) => s.jours.every((j) => plus(l, j.j).getDate() === j.num));
-    if (lundi && !out.some((o) => o.lundi === lundi)) out.push({ lundi, jours: s.jours });
+    if (lundi && !parDate.some((o) => o.lundi === lundi)) parDate.push({ lundi, jours: s.jours });
   }
-  return out;
+  if (parDate.length === analyse.semaines.length) {
+    return { placees: parDate, vacances: analyse.vacances ? lundis.filter((l) => !parDate.some((p) => p.lundi === l)) : [], parOrdre: false };
+  }
+  // Dans l'ordre du fichier
+  const suite = [...analyse.semaines.map((s) => ({ r: s.r, s })), ...(analyse.encarts || []).map((r) => ({ r, vac: true }))].sort((a, b) => a.r - b.r);
+  const placees = [], vacances = [];
+  let i = 0;
+  for (const el of suite) {
+    if (i >= lundis.length) break;
+    if (el.vac) { if (placees.length) vacances.push(lundis[i++]); } // encart avant toute semaine : ignoré
+    else placees.push({ lundi: lundis[i++], jours: el.s.jours });
+  }
+  if (suite.length && suite.at(-1).vac) while (i < lundis.length) vacances.push(lundis[i++]);
+  return { placees, vacances, parOrdre: true };
 }
