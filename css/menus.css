@@ -276,9 +276,6 @@ body.mn-glisse, body.mn-glisse * { cursor: grabbing !important; user-select: non
 .mn-sugg .poubelle svg { width: 13px; height: 13px; }
 .mn-sugg .poubelle:hover { opacity: 1; background: rgba(239, 68, 68, .16); }
 
-/* Semaine retirée du menu (4 semaines au maximum) */
-.mn-sem.off { opacity: .6; }
-.mn-sem.off .etat { background: var(--surface-2); color: var(--muted); }
 
 /* ---------- Édition directement dans la case ---------- */
 .mn-page.edition .mn-ligne.edit { flex-wrap: nowrap; padding: 0 .3mm; }

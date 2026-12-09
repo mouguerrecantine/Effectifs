@@ -91,17 +91,14 @@ export async function render(page, { year, store, auth, setSubtitle }) {
 
   // ---------- Dessin ----------
   function dessiner() {
-    barreSemaines.replaceChildren(h("span", { class: "lbl" }, "Semaines :"), ...menu.semaines.map((s) => {
+    barreSemaines.replaceChildren(h("span", { class: "lbl" }, "Semaines :"), ...menu.semaines.filter((s) => s.type !== "off").map((s) => {
       const d = new Date(`${s.lundi}T00:00:00`);
-      return h("button", { class: `mn-sem ${s.type}`, title: "Cliquer : Menu → Vacances → Retirée (4 semaines au maximum)", onclick: () => {
-        // État suivant dans l'ordre Menu → Vacances → Retirée, en sautant ceux qui dépasseraient 4 semaines.
-        const avant = s.type, ordre = ["menu", "vacances", "off"];
-        let i = ordre.indexOf(avant);
-        do { i = (i + 1) % 3; s.type = ordre[i]; } while (s.type !== avant && M.blocs(menu).length > M.MAX_BLOCS);
-        if (s.type === avant) { toast("4 semaines au maximum : retirez d'abord une autre semaine.", "error"); return; }
+      return h("button", { class: `mn-sem ${s.type}`, title: "Cliquer : Menu ↔ Vacances", onclick: () => {
+        s.type = s.type === "vacances" ? "menu" : "vacances";
+        M.masquerEnTrop(menu.semaines);
         modifie(); dessiner();
       } }, `${d.getDate()} ${["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."][d.getMonth()]}`,
-      h("span", { class: "etat" }, { menu: "Menu", vacances: "Vacances", off: "Retirée" }[s.type]));
+      h("span", { class: "etat" }, s.type === "vacances" ? "Vacances" : "Menu"));
     }));
     page.querySelector(".btn-epack")?.classList.toggle("actif", modeEpack);
     dessinerBarreEpack();

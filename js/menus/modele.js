@@ -2,7 +2,7 @@
 //
 // Un menu = un mois, document Firestore menus/{AAAA-MM} :
 //   { mois: "2026-12", titre: "Menus de décembre 2026" | "",
-//     semaines: [{ lundi: "2026-11-30", type: "menu" | "vacances" | "off" }, …],   (off = semaine retirée du menu)
+//     semaines: [{ lundi: "2026-11-30", type: "menu" | "vacances" | "off" }, …],   (off = semaine en trop, masquée automatiquement)
 //     jours: { "2026-12-01": { veg, anniv, ferme, libre, texte, lignes: [{ t, l: ["bio", …], ue, temp?, doute? }, … 6] } },
 //       temp = température Epack : "chaud" | "froid" | "surgele" | "ambiant" ; doute = l'IA n'était pas sûre
 //     vacances: { "2026-12-21": { titre, decor: [{ id, x, y, w }] } } }   (clé = lundi du 1er jour du bloc)
@@ -63,13 +63,20 @@ export const ligneVide = () => ({ t: "", l: [], ue: false });
 export function normaliser(doc, mois) {
   const m = doc ? structuredClone(doc) : {};
   const types = Object.fromEntries((m.semaines || []).map((s) => [s.lundi, s.type]));
-  const semaines = semainesDuMois(mois).map((lundi) => ({ lundi, type: ["vacances", "off"].includes(types[lundi]) ? types[lundi] : "menu" }));
-  // Nouveau mois de 5 semaines : la dernière est retirée par défaut (4 semaines au maximum).
-  while (blocs({ semaines }).length > MAX_BLOCS) {
-    const derniere = [...semaines].reverse().find((s) => s.type !== "off");
-    derniere.type = "off";
-  }
+  const semaines = semainesDuMois(mois).map((lundi) => ({ lundi, type: types[lundi] === "vacances" ? "vacances" : "menu" }));
+  masquerEnTrop(semaines);
   return { mois, titre: m.titre || "", semaines, jours: m.jours || {}, vacances: m.vacances || {} };
+}
+
+/**
+ * 4 blocs au maximum : les dernières semaines en trop sont masquées automatiquement (type « off »), sans
+ * choix à faire. Recalculé à chaque changement : une semaine masquée réapparaît si la place se libère
+ * (ex. deux semaines de vacances consécutives ne forment qu'un bloc).
+ */
+export function masquerEnTrop(semaines) {
+  for (const s of semaines) if (s.type === "off") s.type = "menu";
+  while (blocs({ semaines }).length > MAX_BLOCS) [...semaines].reverse().find((s) => s.type !== "off").type = "off";
+  return semaines;
 }
 
 /** Journée (créée vide si besoin). `ferme` non défini = fermé si jour férié. */

@@ -132,9 +132,10 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus », pu
    Nom de fichier proposé : `Bilan_effectifs_AAAA` (document.title). Vérif. : `page.pdf({ preferCSSPageSize: true })`
    + contrôle qu'aucune `.r-contenu` ne déborde.
 8. **Menus** (groupe « Cuisine ») — créateur de menus scolaires, un menu par mois, historique = tous les mois enregistrés
-   (pastille sur les mois qui ont un menu). Semaines = celles dont le jeudi est dans le mois ; chacune « Menu »,
-   « Vacances » ou « Retirée » (clic dans la barre « Semaines », états impossibles sautés) ; **4 blocs au maximum**
-   (vacances consécutives = 1 bloc ; mois de 5 semaines → la dernière « Retirée » par défaut) ; vacances consécutives = un seul encart **blanc** où l'on place ses
+   (pastille sur les mois qui ont un menu). Semaines = celles dont le jeudi est dans le mois ; chacune « Menu » ou
+   « Vacances » (clic dans la barre « Semaines ») ; **4 blocs au maximum** (vacances consécutives = 1 bloc) : la ou les
+   dernières semaines en trop sont **masquées automatiquement** (`masquerEnTrop`, type interne `off`, sans pastille ; plus
+   d'état « Retirée ») et réapparaissent si la place se libère ; vacances consécutives = un seul encart **blanc** où l'on place ses
    propres images (déplacer, poignée pour agrandir, ×) avec un titre modifiable. Journée = 6 lignes (Entrée, Plat,
    Accompagnement ×2, Dessert, Goûter). Clic sur une case = écrire (suggestions de la **bibliothèque de plats** =
    plats déjà saisis avec leurs labels ; Entrée = ligne suivante). Le champ s'ouvre **dans la case même**.
@@ -225,7 +226,9 @@ Corrections automatiques appliquées :
 
 ## 9 bis. Mises à jour automatiques (site installé ou non)
 
-- **À chaque commit qui change le site : modifier `version.json`** (format `AAAA-MM-JJ.n`, ex. `2026-11-06.2`).
+- **À chaque commit qui change le site : modifier `version.json` ET `VERSION` dans `js/maj.js`** (même valeur, format
+  `AAAA-MM-JJ.n`, ex. `2026-11-06.2`). Le code connaît ainsi sa propre version : si le serveur en annonce une **plus récente**
+  (ancienne copie restée en cache, propagation GitHub Pages), il recharge (anti-boucle : 1 essai/min/version, `sessionStorage`).
 - `js/maj.js` lit `version.json` (sans cache) au démarrage, toutes les 5 min et au retour sur la fenêtre ;
   si la version a changé : enregistre la saisie en attente (`flush`), toast « Nouvelle version… », recharge.
   Jamais pendant une saisie (curseur dans une case de grille ou un champ rempli) : réessai plus tard.
