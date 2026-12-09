@@ -14,11 +14,27 @@ export function supprimerCleApi(uid) {
 /** Affichage masqué : « ••••••••abcd ». */
 export const masquerCle = (v) => (v ? `${"•".repeat(Math.min(12, Math.max(4, v.length - 4)))}${v.slice(-4)}` : "");
 
-/** Modèle OpenAI utilisé pour Epack (réglable dans Paramètres), commun à ce navigateur. */
-export const MODELE_IA_DEFAUT = "gpt-4o-mini";
-export function lireModeleIA() {
-  try { return localStorage.getItem("eff.iaModele") || MODELE_IA_DEFAUT; } catch { return MODELE_IA_DEFAUT; }
-}
-export function enregistrerModeleIA(v) {
-  try { if (v) localStorage.setItem("eff.iaModele", v); else localStorage.removeItem("eff.iaModele"); } catch { /* ignoré */ }
+/** Fournisseurs d'IA possibles pour Epack. */
+export const FOURNISSEURS = {
+  openai: { l: "OpenAI", defaut: "gpt-4o-mini", aide: "clé « sk-… » (payante, quelques centimes)" },
+  gemini: { l: "Google Gemini", defaut: "gemini-2.5-flash", aide: "clé « AIza… » (gratuite sur aistudio.google.com)" },
+};
+/** Devine le fournisseur d'après la clé : Google = « AIza… », OpenAI = « sk-… ». */
+export const detecterFournisseur = (cleApi) => (/^AIza/.test(cleApi || "") ? "gemini" : "openai");
+
+const lire = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
+const ecrire = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* ignoré */ } };
+
+/** Choix enregistré : "" = automatique (d'après la clé), "openai" ou "gemini". */
+export const lireChoixFournisseur = () => (FOURNISSEURS[lire("eff.iaFournisseur")] ? lire("eff.iaFournisseur") : "");
+export const enregistrerChoixFournisseur = (v) => ecrire("eff.iaFournisseur", FOURNISSEURS[v] ? v : "");
+/** Fournisseur effectif pour ce compte. */
+export const lireFournisseurIA = (uid) => lireChoixFournisseur() || detecterFournisseur(lireCleApi(uid));
+
+/** Modèle utilisé pour chaque fournisseur (réglable dans Paramètres), commun à ce navigateur. */
+const cleModele = (f) => (f === "gemini" ? "eff.iaModele.gemini" : "eff.iaModele");
+export const MODELE_IA_DEFAUT = FOURNISSEURS.openai.defaut;
+export const lireModeleIA = (f = "openai") => lire(cleModele(f)) || FOURNISSEURS[f]?.defaut || MODELE_IA_DEFAUT;
+export function enregistrerModeleIA(f, v) {
+  ecrire(cleModele(f), v && v !== FOURNISSEURS[f]?.defaut ? v : "");
 }

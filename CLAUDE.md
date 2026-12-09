@@ -57,7 +57,7 @@ css/rapport.css          mise en page du rapport (@page A4 landscape, couleurs p
 js/menus/modele.js       créateur de menus : semaines du mois, journées, labels, logos, bibliothèque de plats (pur)
 js/menus/rendu.js        page menu A4 paysage (même rendu édition / PDF / PNG) + ajustement auto de la taille du texte
 js/menus/import-excel.js import d'un menu Excel (.xlsx/.xlsm) : lecteur zip + XML maison (couleurs de fond, images ancrées)
-js/menus/epack.js        Epack : classement des plats par l'IA (OpenAI, depuis le navigateur) + fichier Excel au format matrice Epack
+js/menus/epack.js        Epack : classement des plats par l'IA (Google Gemini ou OpenAI, depuis le navigateur) + fichier Excel au format matrice Epack
 js/views/menus.js        page « Menus » : édition, popups « + », appui long = échanger 2 lignes, images, logos, exports
 css/menus.css            styles du menu (couleurs explicites, pas de color-mix : html2canvas) + outils d'édition
 assets/menus/            logos des labels (fait maison, bio, bio & local, poisson frais, Herriko) + mairie, Ecocert, TBE
@@ -168,20 +168,25 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus », pu
    rouge chaud, bleu clair froid, blanc surgelé, gris ambiant ; badge « ? » = l'IA doute) ; clic = choisir la température
    (`x.temp`, efface `doute`). Goûters **toujours froid**, jamais envoyés à l'IA (bulle fixe). « Générer Epack » : 1) garde les
    températures déjà mises, 2) reprend la **mémoire** (bibliothèque de plats : `temp` du dernier plat identique), 3) envoie toutes
-   les lignes restantes **en une seule demande** à **OpenAI** : JSON `{lignes: [{id, jour, rang, plat}]}`, l'IA renvoie la même
+   les lignes restantes **en une seule demande** à l'IA (**Google Gemini** ou **OpenAI**, cf. Paramètres) : JSON `{lignes: [{id, jour, rang, plat}]}`, l'IA renvoie la même
    liste avec `temperature` + `doute` (`classerAvecIA`, Chat Completions, `response_format` json_schema strict, modèle
    `gpt-4o-mini` par défaut) ; sur 429 « rate limit » : attente du délai demandé (Retry-After / « try again in Xs », ≤ 65 s)
    puis nouvel essai (2 max), affiché dans le bandeau ; 429 `insufficient_quota` = clé sans crédit (message explicite) ;
-   message d'OpenAI recopié dans les autres erreurs ; trois petits points qui sautillent pendant l'appel.
+   message d'OpenAI recopié dans les autres erreurs. **Gemini** : API native
+   `generativelanguage.googleapis.com/v1beta/models/<modèle>:generateContent` (en-tête `x-goog-api-key`, `responseSchema`
+   JSON, défaut `gemini-2.5-flash`) ; modèle inconnu (404) → liste des modèles de la clé, prend le « flash » le plus récent et
+   le mémorise ; 429 → `retryDelay` puis nouvel essai, limite « par jour » = message dédié ; trois petits points qui sautillent pendant l'appel.
    Exclus : semaines vacances/retirées, jours sans service, journées libres. « Télécharger le fichier Epack » →
    `epack_<mois>_<année>.xlsx` (Feuil1 : en-têtes 2 lignes + fusions, MENU = « Menu Scolaire » / « Gouters », DLC 3, durée 7,
    DLC livraison -1, profils chaud 63/170, froid 0/6, surgelé -20/-8, **ambiant = règle froid 0/6** ; feuille « Worksheet » :
    stickers 2) ; « * » gardé pour l'Aide UE ; lignes sans température exportées en froid (après confirmation). Chaque
    téléchargement est enregistré dans `epackHistorique` (« Historique » : retélécharger, supprimer).
-7. **Paramètres** — sauvegardes, import JSON, compte, règles Firebase, et **« Clé API OpenAI »** (utilisée par Epack) : saisie par l'utilisateur,
+7. **Paramètres** — sauvegardes, import JSON, compte, règles Firebase, et **« Clé API (IA) »** (utilisée par Epack) : saisie par l'utilisateur,
    stockée **uniquement dans le navigateur** (`localStorage` `eff.cleApi.<uid>`, `js/cle-api.js` : `lireCleApi(uid)`),
-   jamais envoyée à Firebase ni incluse dans les sauvegardes ; affichage masqué (4 derniers caractères). Champ « Modèle »
-   (`eff.iaModele`, défaut `gpt-4o-mini`). L'appel IA part directement du navigateur vers `api.openai.com` (autorisé dans la CSP `connect-src`).
+   jamais envoyée à Firebase ni incluse dans les sauvegardes ; affichage masqué (4 derniers caractères). « Fournisseur » :
+   automatique d'après la clé (« AIza… » = Gemini, sinon OpenAI) ou forcé (`eff.iaFournisseur`) ; « Modèle » propre à chaque
+   fournisseur (`eff.iaModele` OpenAI, défaut `gpt-4o-mini` ; `eff.iaModele.gemini`, défaut `gemini-2.5-flash`). L'appel part
+   directement du navigateur (CSP `connect-src` : `api.openai.com` et `*.googleapis.com`).
 
 Grille de saisie : Entrée/↓ ligne suivante, ↑, ←/→ entre colonnes ; enregistrement auto 0,7 s après la frappe ;
 icône d'état par ligne (spinner → ✓, ou ⚠ + toast) ; enregistrement forcé en quittant la page.

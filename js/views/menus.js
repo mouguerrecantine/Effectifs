@@ -5,7 +5,7 @@ import { moisChips, blocRegles } from "./commun.js";
 import * as M from "../menus/modele.js";
 import { rendreMenu, ajusterTaille, ICONES } from "../menus/rendu.js";
 import { classerAvecIA, ErreurIA, telechargerEpack, nomFichierEpack, pointsAttente } from "../menus/epack.js";
-import { lireCleApi, lireModeleIA } from "../cle-api.js";
+import { lireCleApi, lireModeleIA, lireFournisseurIA, enregistrerModeleIA, FOURNISSEURS } from "../cle-api.js";
 import { lireMenuExcel, placerSemaines, ErreurImport } from "../menus/import-excel.js";
 
 const POUBELLE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>';
@@ -622,15 +622,18 @@ export async function render(page, { year, store, auth, setSubtitle }) {
       if (!cle) {
         if (memoire) modifie();
         dessiner();
-        toast(`${memoire ? `${memoire} plat(s) repris de la mémoire. ` : ""}Pour les ${aEnvoyer.length} autre(s) : ajoutez votre clé OpenAI dans Paramètres › Clé API, ou choisissez les températures à la main (bulles).`, "error");
+        toast(`${memoire ? `${memoire} plat(s) repris de la mémoire. ` : ""}Pour les ${aEnvoyer.length} autre(s) : ajoutez votre clé IA (Gemini gratuite ou OpenAI) dans Paramètres › Clé API, ou choisissez les températures à la main (bulles).`, "error");
         return;
       }
+      const fournisseur = lireFournisseurIA(auth?.currentUid?.());
       iaEnCours = true; messageIA = ""; dessiner();
       const nomJour = (iso) => { const d = new Date(`${iso}T00:00:00`); return `${M.JOURS[(d.getDay() + 6) % 7].toLowerCase()} ${d.getDate()}/${d.getMonth() + 1}`; };
       try {
         const res = await classerAvecIA(
           aEnvoyer.map((l, id) => ({ id, jour: nomJour(l.date), rang: M.LIGNES[l.i].toLowerCase(), plat: l.x.t.trim() })),
-          { cle, modele: lireModeleIA(), onAttente: (sec) => { messageIA = `OpenAI demande de patienter : nouvel essai dans ${sec} s`; dessinerBarreEpack(); } });
+          { cle, fournisseur, modele: lireModeleIA(fournisseur),
+            onAttente: (sec) => { messageIA = `${FOURNISSEURS[fournisseur].l} demande de patienter : nouvel essai dans ${sec} s`; dessinerBarreEpack(); },
+            onModele: (m) => { enregistrerModeleIA(fournisseur, m); messageIA = `Modèle remplacé par ${m}…`; dessinerBarreEpack(); } });
         aEnvoyer.forEach((l, id) => {
           const r = res.get(id);
           if (!r) return;
