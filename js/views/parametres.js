@@ -1,5 +1,6 @@
 // Paramètres : sauvegardes (serveur + copie locale), import des données, compte.
 import { h, icon, toast, confirmer, fmt } from "../ui.js";
+import { blocRegles } from "./commun.js";
 import { long } from "../dates.js";
 import {
   valider, TYPES, sauvegarderServeur, restaurer, telechargerDepuisServeur, prochaineServeur, nettoyerHistorique,
@@ -163,6 +164,9 @@ export function render(page, { store, auth, setSubtitle }) {
             catch (e) { toast(auth.messageErreur(e), "error"); }
           } }, "Changer le mot de passe"),
           h("button", { class: "btn danger", onclick: () => auth.logout() }, ico("logout"), "Se déconnecter"))),
+      h("div", { class: "card" }, h("div", { class: "card-head" }, h("h2", {}, "Règles de sécurité Firebase")),
+        h("p", {}, "À recoller dans Firebase après une mise à jour du site qui l'indique (nouvelles fonctions, nouveau compte)."),
+        blocRegles(auth.currentUid?.())),
       h("div", { class: "card" }, h("div", { class: "card-head" }, h("h2", {}, "Sécurité")),
         h("p", { style: { margin: 0 } }, h("span", { html: icon("shield").innerHTML, style: { display: "inline-flex", verticalAlign: "middle", marginRight: "6px", color: "var(--success)" } }),
           "Les données et les sauvegardes sont stockées dans Firebase et ne sont accessibles qu'à ce compte (règles Firestore). Le code du site est public, les données ne le sont pas.")))));

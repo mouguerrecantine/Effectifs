@@ -9,6 +9,7 @@ export const login = (email, password) => signInWithEmailAndPassword(auth, email
 export const logout = () => signOut(auth);
 export const resetPassword = (email) => sendPasswordResetEmail(auth, email.trim());
 export const currentEmail = () => auth.currentUser?.email || "";
+export const currentUid = () => auth.currentUser?.uid || "";
 
 const MESSAGES = {
   "auth/invalid-credential": "E-mail ou mot de passe incorrect.",

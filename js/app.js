@@ -2,6 +2,7 @@
 import { configOk } from "./firebase-config.js";
 import { h, icon, pref, toast } from "./ui.js";
 import { demarrerMisesAJour } from "./maj.js";
+import { blocRegles } from "./views/commun.js";
 import { sauvegardeAutoSiBesoin } from "./sauvegarde.js";
 
 const root = document.getElementById("app");
@@ -58,6 +59,7 @@ async function boot() {
 }
 
 function renderShell(user) {
+  state.user = user;
   const nav = (key) => {
     const r = ROUTES[key];
     return h("a", { href: `#/${key}`, "data-route": key }, h("span", { html: icon(r.icon).innerHTML, style: { display: "inline-flex" } }), r.title,
@@ -141,9 +143,10 @@ async function navigate() {
     s.content.replaceChildren(h("div", { class: "card empty page" },
       h("div", { class: "ico", html: icon("alert").innerHTML }),
       h("h3", {}, refus ? "Accès refusé par Firebase" : "Impossible de charger les données"),
-      h("p", {}, refus ? "Vérifiez que l'UID dans les règles Firestore correspond à votre compte (étape 5 du guide)."
+      h("p", {}, refus ? "Les règles de sécurité de Firebase n'autorisent pas encore ce compte ou cette page. Copiez les règles ci-dessous et publiez-les dans Firebase, puis réessayez."
         : "Vérifiez votre connexion internet puis réessayez."),
-      h("button", { class: "btn", onclick: () => navigate() }, "Réessayer")));
+      refus ? blocRegles(state.user?.uid) : null,
+      h("button", { class: "btn", style: { marginTop: "12px" }, onclick: () => navigate() }, "Réessayer")));
     if (!refus) toast("Erreur de chargement", "error");
   }
 }

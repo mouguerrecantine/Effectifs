@@ -1,5 +1,5 @@
 // Éléments partagés par les pages.
-import { h, icon, countUp, cssVar, fmt } from "../ui.js";
+import { h, icon, countUp, cssVar, fmt, toast } from "../ui.js";
 import { MOIS_COURT } from "../metier.js";
 import { variation } from "../calcul.js";
 
@@ -48,4 +48,34 @@ export function delta(now, before, libelle) {
   if (v == null) return null;
   const cls = Math.abs(v) < 0.5 ? "flat" : v > 0 ? "up" : "down";
   return [h("span", { class: `delta ${cls}` }, `${v > 0 ? "+" : ""}${fmt(v, 1)} %`), libelle ? ` vs ${libelle}` : null];
+}
+
+/** Règles de sécurité Firebase : UID du compte connecté + copier / afficher le texte des règles (servies par le site). */
+export function blocRegles(uid) {
+  const lire = async () => (await fetch("firestore.rules", { cache: "no-store" })).text();
+  const zone = h("div", {});
+  const copier = async (texte, ok) => {
+    try { await navigator.clipboard.writeText(texte); toast(ok); }
+    catch { toast("Copie automatique impossible : utilisez « Afficher les règles » puis copiez le texte.", "error"); }
+  };
+  const ico = (n) => h("span", { html: icon(n).innerHTML, style: { display: "inline-flex" } });
+  return h("div", { class: "bloc-regles" },
+    uid ? h("p", { class: "uid" }, "Identifiant de ce compte (UID) : ", h("code", {}, uid), " ",
+      h("button", { class: "btn sm", onclick: () => copier(uid, "UID copié") }, "Copier l'UID")) : null,
+    h("div", { class: "actions-regles" },
+      h("button", { class: "btn primary", onclick: async () => {
+        try { await copier(await lire(), "Règles copiées : collez-les dans Firebase > Firestore Database > Règles, puis Publier"); }
+        catch { toast("Impossible de lire les règles (connexion ?)", "error"); }
+      } }, ico("download"), "Copier les règles"),
+      h("button", { class: "btn", onclick: async () => {
+        if (zone.firstChild) { zone.replaceChildren(); return; }
+        try {
+          const t = h("textarea", { class: "regles-texte", readonly: true, spellcheck: "false" });
+          t.value = await lire();
+          t.addEventListener("focus", () => t.select());
+          zone.replaceChildren(t);
+        } catch { toast("Impossible de lire les règles (connexion ?)", "error"); }
+      } }, "Afficher les règles")),
+    zone,
+    h("p", { class: "note" }, "Dans Firebase : Firestore Database > onglet Règles > tout remplacer par ces règles > Publier."));
 }

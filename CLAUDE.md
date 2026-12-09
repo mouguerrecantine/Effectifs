@@ -12,7 +12,7 @@ Nom affiché du site : **« Outils cuisine »** (menus, titre d'onglet, connexio
 |---|---|
 | Hébergement | GitHub Pages, dépôt **public** `mouguerrecantine/Effectifs`, branche `main`, racine `/` |
 | Données / connexion | Firebase (Spark gratuit) : Firestore + Authentication e-mail/mot de passe |
-| Utilisateurs | **Un seul compte**, créé à la main dans la console Firebase. Pas d'inscription depuis le site |
+| Utilisateurs | **Deux comptes autorisés** (UID `U6kvmRU7vlNwCJV3xCN8eq5rRDu2` et `MoEwhR3kINX6N1ZTkMFUGWtNVXb2`, liste dans `isOwner()` de `firestore.rules`), créés à la main dans la console Firebase. Pas d'inscription depuis le site |
 | Bilans | Par **année civile** (2025, 2026, 2027…) — plus d'années scolaires « 2025-2026 » |
 | Colonne « Adultes » (repas écoles) | **Retirée** de l'interface (jamais utilisée). Champ `repasAdultes` encore écrit à 0 par `store.js` car exigé par les règles publiées. Les seuls « adultes » restants : pique-nique adultes (vacances) |
 | Formules | Celles de l'Excel sont bonnes → reprises telles quelles, tout est **calculé automatiquement** (plus aucune valeur tapée à la main dans les bilans) |
@@ -157,9 +157,13 @@ icône d'état par ligne (spinner → ✓, ou ⚠ + toast) ; enregistrement forc
 
 ## 8. Sécurité
 
-- **Règles Firestore** (`firestore.rules`) : lecture/écriture uniquement si `request.auth.uid == UID du compte` ;
+- **Règles Firestore** (`firestore.rules`) : lecture/écriture uniquement si `request.auth.uid in [UID autorisés]` ;
   validation stricte de chaque écriture (champs autorisés, entiers 0–5000, id = date, période valide) ; tout le reste refusé.
 - Pas d'inscription dans le site ; désactiver aussi la création de compte dans Firebase si l'option est proposée.
+- **Recoller les règles depuis l'app** : `blocRegles(uid)` (`views/commun.js`) affiche l'UID du compte connecté et
+  « Copier les règles » / « Afficher les règles » (lit `firestore.rules` servi par le site). Présent sur l'écran
+  « Accès refusé par Firebase » (toutes les pages), la page Menus et Paramètres. Ajouter un compte = ajouter son UID
+  dans `isOwner()`, publier le site, puis recoller les règles dans Firebase.
 - Domaines autorisés Firebase Auth : `mouguerrecantine.github.io` (+ `localhost` pour tests).
 - CSP stricte dans `index.html` (scripts : self + gstatic uniquement), `noindex`, aucun `innerHTML` avec des données
   (fonction `h()` qui insère du texte ; `html:` réservé aux icônes constantes).

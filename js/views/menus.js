@@ -1,14 +1,14 @@
 // Page « Menus » : créateur de menus scolaires (un menu par mois, historique conservé).
 // Clic sur une case = écrire ; appui long sur une ligne = la déplacer (déposée sur une autre ligne, elles s'échangent).
 import { h, icon, toast, confirmer } from "../ui.js";
-import { moisChips } from "./commun.js";
+import { moisChips, blocRegles } from "./commun.js";
 import * as M from "../menus/modele.js";
 import { rendreMenu, ajusterTaille, ICONES } from "../menus/rendu.js";
 
 const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
 const ico = (n) => h("span", { html: icon(n).innerHTML, style: { display: "inline-flex" } });
 
-export async function render(page, { year, store, setSubtitle }) {
+export async function render(page, { year, store, auth, setSubtitle }) {
   setSubtitle("Cliquez une case pour écrire · « + » pour les labels · appui long pour déplacer une ligne");
 
   // ---------- Chargement ----------
@@ -18,7 +18,7 @@ export async function render(page, { year, store, setSubtitle }) {
     tous = m; config = c || structuredClone(M.CONFIG_DEFAUT); imagesInfo = im;
   } catch (e) {
     if (e?.code !== "permission-denied") throw e;
-    page.append(alerteRegles());
+    page.append(alerteRegles(auth?.currentUid?.()));
     return null;
   }
   const biblio = M.bibliotheque(tous);
@@ -502,17 +502,10 @@ async function compresser(fichier) {
 }
 
 /** Écran affiché tant que les règles Firebase des menus ne sont pas publiées. */
-function alerteRegles() {
-  const btnCopier = h("button", { class: "btn primary", onclick: async () => {
-    try {
-      const txt = await (await fetch("firestore.rules", { cache: "no-store" })).text();
-      await navigator.clipboard.writeText(txt);
-      toast("Règles copiées : collez-les dans Firebase > Firestore > Règles, puis Publier");
-    } catch { toast("Copie impossible : ouvrez le fichier firestore.rules du dépôt", "error"); }
-  } }, ico("download"), "Copier les nouvelles règles");
+function alerteRegles(uid) {
   return h("div", { class: "card empty" },
     h("div", { class: "ico", html: icon("shield").innerHTML }),
     h("h3", {}, "Une étape dans Firebase avant d'utiliser les menus"),
-    h("p", {}, "Les menus sont enregistrés dans de nouvelles collections : il faut mettre à jour les règles de sécurité une fois. Copiez-les, puis dans Firebase : Firestore Database > Règles > tout remplacer > Publier."),
-    btnCopier);
+    h("p", {}, "Les menus sont enregistrés dans de nouvelles collections : il faut mettre à jour les règles de sécurité une fois."),
+    blocRegles(uid));
 }
