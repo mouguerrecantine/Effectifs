@@ -5,8 +5,9 @@ import { moisChips, blocRegles } from "./commun.js";
 import * as M from "../menus/modele.js";
 import { rendreMenu, ajusterTaille, ICONES } from "../menus/rendu.js";
 import { classerAvecIA, ErreurIA, telechargerEpack, nomFichierEpack, pointsAttente } from "../menus/epack.js";
-import { lireCleApi, lireModeleIA, lireFournisseurIA, enregistrerModeleIA, FOURNISSEURS } from "../cle-api.js";
+import { lireCleApi, lireModeleIA, enregistrerModeleSecours, lirePointIA, enregistrerPointIA } from "../cle-api.js";
 import { lireMenuExcel, placerSemaines, ErreurImport } from "../menus/import-excel.js";
+import { exporterCanva } from "../menus/canva.js";
 
 const POUBELLE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>';
 const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
@@ -65,7 +66,7 @@ export async function render(page, { year, store, auth, setSubtitle }) {
         h("button", { class: "btn btn-epack", onclick: () => basculerEpack(), title: "Vérifier ou saisir les températures à la main" }, ico("edit"), "Éditer Epack"),
         btn("Importer Excel", "upload", () => inputExcel.click()),
         btn("Logos", "settings", ouvrirLogos),
-        btn("Image PNG", "download", exporterPng),
+        btn("Image PNG", "download", exporterPng), btn("Exporter Canva", "download", exporterVersCanva),
         btn("Exporter en PDF", "print", exporterPdf, "btn primary"))),
     barreSemaines, barreEpack, scene, inputExcel,
     h("p", { class: "mn-aide" }, "Astuce : en tapant un plat déjà utilisé, l'app le propose avec ses labels. Les modifications sont enregistrées automatiquement."));
@@ -622,18 +623,18 @@ export async function render(page, { year, store, auth, setSubtitle }) {
       if (!cle) {
         if (memoire) modifie();
         dessiner();
-        toast(`${memoire ? `${memoire} plat(s) repris de la mémoire. ` : ""}Pour les ${aEnvoyer.length} autre(s) : ajoutez votre clé IA (Gemini gratuite ou OpenAI) dans Paramètres › Clé API, ou choisissez les températures à la main (bulles).`, "error");
+        toast(`${memoire ? `${memoire} plat(s) repris de la mémoire. ` : ""}Pour les ${aEnvoyer.length} autre(s) : ajoutez votre clé Gemini dans Paramètres › Clé API, ou choisissez les températures à la main (bulles).`, "error");
         return;
       }
-      const fournisseur = lireFournisseurIA(auth?.currentUid?.());
       iaEnCours = true; messageIA = ""; dessiner();
       const nomJour = (iso) => { const d = new Date(`${iso}T00:00:00`); return `${M.JOURS[(d.getDay() + 6) % 7].toLowerCase()} ${d.getDate()}/${d.getMonth() + 1}`; };
       try {
         const res = await classerAvecIA(
           aEnvoyer.map((l, id) => ({ id, jour: nomJour(l.date), rang: M.LIGNES[l.i].toLowerCase(), plat: l.x.t.trim() })),
-          { cle, fournisseur, modele: lireModeleIA(fournisseur),
-            onAttente: (sec) => { messageIA = `${FOURNISSEURS[fournisseur].l} demande de patienter : nouvel essai dans ${sec} s`; dessinerBarreEpack(); },
-            onModele: (m) => { enregistrerModeleIA(fournisseur, m); messageIA = `Modèle remplacé par ${m}…`; dessinerBarreEpack(); } });
+          { cle, modele: lireModeleIA(), point: lirePointIA(),
+            onAttente: (sec) => { messageIA = `Google demande de patienter : nouvel essai dans ${sec} s`; dessinerBarreEpack(); },
+            onModele: (m) => { enregistrerModeleSecours(m); messageIA = `Modèle remplacé par ${m}…`; dessinerBarreEpack(); },
+            onPoint: enregistrerPointIA });
         aEnvoyer.forEach((l, id) => {
           const r = res.get(id);
           if (!r) return;
@@ -726,6 +727,16 @@ export async function render(page, { year, store, auth, setSubtitle }) {
       window.addEventListener("afterprint", () => { document.body.classList.remove("impression-rapport"); boite.remove(); document.title = titre; }, { once: true });
       window.print();
     } catch (e) { console.error(e); toast("Impossible de préparer le PDF", "error"); }
+  }
+  async function exporterVersCanva() {
+    let boite;
+    try {
+      toast("Préparation du fichier pour Canva…");
+      boite = await rendreExport();
+      await exporterCanva(boite.firstChild, `Menus_${menu.mois}.pptx`);
+      toast("Fichier téléchargé : dans Canva, « Créer un design » › « Importer un fichier », puis choisissez ce fichier .pptx");
+    } catch (e) { console.error(e); toast("Impossible de créer le fichier pour Canva", "error"); }
+    boite?.remove();
   }
   async function exporterPng() {
     let boite;

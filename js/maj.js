@@ -4,7 +4,7 @@ import { toast } from "./ui.js";
 
 // ⚠️ Doit être identique à version.json (les deux sont changés à chaque mise en ligne).
 // Si le serveur annonce une autre version que celle du code chargé (ancienne copie restée en cache), on recharge.
-export const VERSION = "2026-12-09.9";
+export const VERSION = "2026-12-09.10";
 const INTERVALLE = 5 * 60 * 1000; // vérification toutes les 5 minutes (+ au retour sur la fenêtre)
 let actuelle = VERSION;
 let enCours = false;

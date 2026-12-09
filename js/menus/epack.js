@@ -1,10 +1,8 @@
-// Epack : classement des plats par température (IA OpenAI) et fichier Excel importable dans Epack.
+// Epack : classement des plats par température (IA Google Gemini) et fichier Excel importable dans Epack.
 // L'appel part directement du navigateur avec la clé saisie dans Paramètres (stockée localement, jamais sur Firebase).
 import { h } from "../ui.js";
 import { PROFILS } from "./modele.js";
 
-export const MODELE_DEFAUT = "gpt-4o-mini";
-const URL_API = "https://api.openai.com/v1/chat/completions";
 
 const CONSIGNES = `Tu aides une cuisine de restauration scolaire à préparer ses fiches de traçabilité (températures).
 Tu reçois le menu du mois en JSON : une liste "lignes" (id, jour, rang dans le repas, plat).
@@ -16,89 +14,17 @@ Renvoie exactement la même liste, une entrée par id reçu, en ajoutant à chaq
 Sers-toi du rang pour trancher (ex. « Carottes » en accompagnement = cuites, chaud ; en entrée = râpées, froid).
 Mets "doute" à true seulement quand le nom est vraiment ambigu et qu'une personne devrait vérifier (ex. « Bûche maison » : pâtissière froide ou glacée ?).`;
 
-const SCHEMA = {
-  type: "object",
-  properties: {
-    lignes: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          id: { type: "integer" },
-          temperature: { type: "string", enum: ["chaud", "froid", "surgele", "ambiant"] },
-          doute: { type: "boolean" },
-        },
-        required: ["id", "temperature", "doute"],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ["lignes"],
-  additionalProperties: false,
-};
-
 /** Erreur lisible pour l'utilisateur. */
 export class ErreurIA extends Error {}
 
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
-/** Délai demandé par OpenAI (« Please try again in 20s / 1.5s / 120ms / 2m3s »), en secondes. */
+/** Délai demandé par le serveur (« Please try again in 20s / 1.5s / 120ms / 2m3s »), en secondes. */
 function delaiDemande(rep, message) {
   const h = Number(rep.headers.get("retry-after"));
   if (h > 0) return h;
   const m = /try again in\s+(?:(\d+)m)?\s*(?:([\d.]+)s)?\s*(?:(\d+)ms)?/i.exec(message || "");
   if (!m || !(m[1] || m[2] || m[3])) return null;
   return Number(m[1] || 0) * 60 + Number(m[2] || 0) + Number(m[3] || 0) / 1000;
-}
-
-/**
- * Classe tout le menu en UNE demande. lignes = [{ id, jour, rang, plat }].
- * Renvoie Map(id → { temperature, doute }). onAttente(secondes) : OpenAI a demandé de patienter avant un nouvel essai.
- */
-export async function classerAvecIA(lignes, { cle, fournisseur = "openai", modele, onAttente = () => {}, onModele = () => {} }) {
-  if (!cle) throw new ErreurIA("Aucune clé API : ajoutez votre clé dans Paramètres > Clé API.");
-  if (fournisseur === "gemini") return classerAvecGemini(lignes, { cle, modele: modele || "gemini-2.5-flash", onAttente, onModele });
-  return classerAvecOpenAI(lignes, { cle, modele: modele || MODELE_DEFAUT, onAttente });
-}
-
-async function classerAvecOpenAI(lignes, { cle, modele, onAttente }) {
-  const corpsDemande = JSON.stringify({
-    model: modele || MODELE_DEFAUT,
-    messages: [
-      { role: "system", content: CONSIGNES },
-      { role: "user", content: JSON.stringify({ lignes }) },
-    ],
-    response_format: { type: "json_schema", json_schema: { name: "menu_temperatures", strict: true, schema: SCHEMA } },
-  });
-  for (let essai = 0; ; essai++) {
-    let rep;
-    try {
-      rep = await fetch(URL_API, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${cle}` }, body: corpsDemande });
-    } catch {
-      throw new ErreurIA("Impossible de joindre OpenAI (connexion internet ?).");
-    }
-    let corps = null;
-    try { corps = await rep.json(); } catch { /* corps vide */ }
-    if (rep.ok) return lireReponse(corps);
-    const err = corps?.error || {};
-    const code = err.code || err.type || "";
-    const detail = err.message ? ` (OpenAI : « ${err.message.slice(0, 220)} »)` : "";
-    if (rep.status === 401) throw new ErreurIA("Clé API refusée par OpenAI : vérifiez-la dans Paramètres > Clé API.");
-    if (rep.status === 429 && /insufficient_quota|billing/.test(`${code} ${err.type || ""}`)) {
-      throw new ErreurIA("Cette clé OpenAI n'a pas de crédit (quota à 0 €) : l'API d'OpenAI n'est pas gratuite, il faut ajouter quelques euros sur platform.openai.com › Billing. En attendant, le mode manuel fonctionne.");
-    }
-    if (rep.status === 429) {
-      const attente = delaiDemande(rep, err.message);
-      if (essai < 2 && (attente === null || attente <= 65)) {
-        const s = Math.ceil(attente ?? (essai ? 30 : 15));
-        onAttente(s);
-        await pause(s * 1000);
-        continue;
-      }
-      throw new ErreurIA(`OpenAI limite le nombre de demandes pour cette clé : réessayez dans quelques minutes.${detail}`);
-    }
-    if (rep.status === 404 || code === "model_not_found") throw new ErreurIA(`Modèle « ${modele} » indisponible pour cette clé : changez-le dans Paramètres > Clé API.${detail}`);
-    throw new ErreurIA(`OpenAI a répondu par une erreur (${rep.status})${detail || "."}`);
-  }
 }
 
 // ---------- Google Gemini (API native, clé « AIza… », offre gratuite) ----------
@@ -116,7 +42,6 @@ const SCHEMA_GEMINI = {
           doute: { type: "BOOLEAN" },
         },
         required: ["id", "temperature", "doute"],
-        propertyOrdering: ["id", "temperature", "doute"],
       },
     },
   },
@@ -138,48 +63,67 @@ async function meilleurModeleGemini(cle) {
   } catch { return null; }
 }
 
-async function classerAvecGemini(lignes, { cle, modele, onAttente, onModele }) {
+/** Adresses Google qui acceptent une clé API : AI Studio (clés « AIza… ») et Vertex AI (clés « AQ.… »). */
+const POINTS = {
+  studio: (m) => `${URL_GEMINI}/models/${encodeURIComponent(m)}:generateContent`,
+  vertex: (m) => `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(m)}:generateContent`,
+};
+
+/**
+ * Classe tout le menu en UNE demande à Google Gemini. lignes = [{ id, jour, rang, plat }].
+ * Renvoie Map(id → { temperature, doute }).
+ * onAttente(s) : Google demande de patienter ; onModele(m) : modèle remplacé ; onPoint(p) : adresse qui a accepté la clé.
+ */
+export async function classerAvecIA(lignes, { cle, modele, point = "", onAttente = () => {}, onModele = () => {}, onPoint = () => {} }) {
+  if (!cle) throw new ErreurIA("Aucune clé API : ajoutez votre clé Gemini dans Paramètres > Clé API.");
   const corpsDemande = JSON.stringify({
     systemInstruction: { parts: [{ text: CONSIGNES }] },
     contents: [{ role: "user", parts: [{ text: JSON.stringify({ lignes }) }] }],
     generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA_GEMINI, temperature: 0 },
   });
-  let modeleEssaye = modele, changeModele = false;
+  // Ordre d'essai : l'adresse qui a déjà marché, sinon d'après la forme de la clé
+  const ordre = point === "vertex" || (!point && /^AQ\./.test(cle)) ? ["vertex", "studio"] : ["studio", "vertex"];
+  let iPoint = 0, modeleEssaye = modele, changeModele = false, refus = "";
   for (let essai = 0; ; essai++) {
+    const ici = ordre[iPoint];
     let rep;
     try {
-      rep = await fetch(`${URL_GEMINI}/models/${encodeURIComponent(modeleEssaye)}:generateContent`, {
-        method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": cle }, body: corpsDemande });
+      rep = await fetch(POINTS[ici](modeleEssaye), { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": cle }, body: corpsDemande });
     } catch {
       throw new ErreurIA("Impossible de joindre Google Gemini (connexion internet ?).");
     }
     let corps = null;
     try { corps = await rep.json(); } catch { /* corps vide */ }
-    if (rep.ok) return lireReponseGemini(corps);
+    if (corps && Array.isArray(corps)) corps = corps[0]; // certaines erreurs arrivent dans un tableau
+    if (rep.ok) { onPoint(ici); return lireReponseGemini(corps); }
     const err = corps?.error || {};
     const message = err.message || "";
     const detail = message ? ` (Google : « ${message.slice(0, 220)} »)` : "";
     const raison = (err.details || []).map((d) => d.reason).filter(Boolean).join(" ");
-    if (/API_KEY_INVALID|API key not valid/i.test(`${raison} ${message}`) || rep.status === 401) throw new ErreurIA("Clé API refusée par Google : vérifiez-la dans Paramètres > Clé API (elle commence par « AIza »).");
-    if (rep.status === 403) throw new ErreurIA(`Google refuse l'accès avec cette clé : vérifiez qu'elle a été créée sur aistudio.google.com (API Gemini activée).${detail}`);
-    if (rep.status === 404 && !changeModele) {
-      // Modèle inconnu ou retiré : on prend le meilleur modèle « flash » disponible pour cette clé
+    const cleRefusee = rep.status === 401 || rep.status === 403 || /API_KEY_INVALID|API key not valid|API keys are not supported|SERVICE_DISABLED|ACCESS_TOKEN_TYPE_UNSUPPORTED/i.test(`${raison} ${message}`);
+    if (cleRefusee) {
+      refus += detail;
+      if (iPoint < ordre.length - 1) { iPoint++; continue; } // la clé est peut-être faite pour l'autre adresse Google
+      throw new ErreurIA(`Clé refusée par Google : vérifiez-la dans Paramètres > Clé API (créée sur aistudio.google.com, API Gemini activée).${refus}`);
+    }
+    if (rep.status === 404 && !changeModele && ici === "studio") {
+      // Modèle retiré : on prend le meilleur modèle « flash » disponible pour cette clé
       const autre = await meilleurModeleGemini(cle);
       if (autre && autre !== modeleEssaye) { modeleEssaye = autre; changeModele = true; onModele(autre); continue; }
-      throw new ErreurIA(`Modèle « ${modeleEssaye} » indisponible : changez-le dans Paramètres > Clé API.${detail}`);
     }
+    if (rep.status === 404) throw new ErreurIA(`Modèle « ${modeleEssaye} » indisponible pour cette clé.${detail}`);
     if (rep.status === 429 || rep.status === 503) {
       const retry = (err.details || []).find((d) => d.retryDelay)?.retryDelay;
       const attente = retry ? parseFloat(retry) : delaiDemande(rep, message);
       const parJour = /per ?day|PerDay/i.test(message);
-      if (!parJour && essai < 2 && (attente === null || attente <= 65)) {
-        const s = Math.ceil(attente ?? (essai ? 30 : 15));
+      if (!parJour && essai < 3 && (attente === null || attente <= 65)) {
+        const s = Math.ceil(attente ?? 15);
         onAttente(s);
         await pause(s * 1000);
         continue;
       }
       throw new ErreurIA(parJour
-        ? `Limite gratuite du jour atteinte pour cette clé Gemini : réessayez demain, ou choisissez un autre modèle dans Paramètres.${detail}`
+        ? `Limite gratuite du jour atteinte pour cette clé Gemini : réessayez demain.${detail}`
         : `Google limite le nombre de demandes pour cette clé gratuite : réessayez dans quelques minutes.${detail}`);
     }
     throw new ErreurIA(`Google Gemini a répondu par une erreur (${rep.status})${detail || "."}`);
@@ -196,19 +140,6 @@ function lireReponseGemini(corps) {
   const out = new Map();
   for (const p of donnees.lignes || []) {
     if (["chaud", "froid", "surgele", "ambiant"].includes(p.temperature)) out.set(Number(p.id), { temperature: p.temperature, doute: !!p.doute });
-  }
-  return out;
-}
-
-function lireReponse(corps) {
-  const choix = corps?.choices?.[0];
-  if (choix?.message?.refusal) throw new ErreurIA("L'IA a refusé de répondre. Utilisez le mode manuel.");
-  if (choix?.finish_reason === "length") throw new ErreurIA("Réponse de l'IA coupée (menu trop long) : réessayez.");
-  let donnees;
-  try { donnees = JSON.parse(choix?.message?.content || ""); } catch { throw new ErreurIA("Réponse de l'IA illisible : réessayez."); }
-  const out = new Map();
-  for (const p of donnees.lignes || []) {
-    if (["chaud", "froid", "surgele", "ambiant"].includes(p.temperature)) out.set(p.id, { temperature: p.temperature, doute: !!p.doute });
   }
   return out;
 }

@@ -1,7 +1,7 @@
 // Paramètres : sauvegardes (serveur + copie locale), import des données, compte.
 import { h, icon, toast, confirmer, fmt } from "../ui.js";
 import { blocRegles } from "./commun.js";
-import { lireCleApi, enregistrerCleApi, supprimerCleApi, masquerCle, lireModeleIA, enregistrerModeleIA, FOURNISSEURS, detecterFournisseur, lireChoixFournisseur, enregistrerChoixFournisseur, lireFournisseurIA } from "../cle-api.js";
+import { lireCleApi, enregistrerCleApi, supprimerCleApi, masquerCle, lireModeleIA } from "../cle-api.js";
 import { long } from "../dates.js";
 import {
   valider, TYPES, sauvegarderServeur, restaurer, telechargerDepuisServeur, prochaineServeur, nettoyerHistorique,
@@ -178,30 +178,13 @@ export function render(page, { store, auth, setSubtitle }) {
 /** Carte « Clé API » : saisie locale, propre à ce navigateur et à ce compte. */
 function carteCleApi(uid) {
   const etat = h("p", { class: "note", style: { margin: "10px 0 0" } });
-  const input = h("input", { class: "input", type: "password", autocomplete: "off", spellcheck: "false", placeholder: "Collez votre clé ici (Gemini « AIza… » ou OpenAI « sk-… »)" });
+  const input = h("input", { class: "input", type: "password", autocomplete: "off", spellcheck: "false", placeholder: "Collez votre clé Gemini ici" });
   const oeil = h("button", { type: "button", "aria-label": "Afficher la clé", html: icon("eye").innerHTML,
     onclick: () => { const v = input.type === "password"; input.type = v ? "text" : "password"; oeil.innerHTML = icon(v ? "eyeOff" : "eye").innerHTML; } });
-
-  // Fournisseur : automatique (d'après la clé) ou forcé ; modèle propre à chaque fournisseur
-  const choix = h("select", { class: "input", style: { maxWidth: "260px" }, onchange: () => { enregistrerChoixFournisseur(choix.value); majIA(); toast(`IA utilisée : ${FOURNISSEURS[lireFournisseurIA(uid)].l}`); } },
-    h("option", { value: "" }, "Automatique (d'après la clé)"),
-    ...Object.entries(FOURNISSEURS).map(([k, f]) => h("option", { value: k }, f.l)));
-  choix.value = lireChoixFournisseur();
-  const modele = h("input", { class: "input", style: { maxWidth: "260px" }, spellcheck: "false",
-    onchange: () => { const f = lireFournisseurIA(uid); enregistrerModeleIA(f, modele.value.trim()); modele.value = lireModeleIA(f); toast(`Modèle ${FOURNISSEURS[f].l} : ${modele.value}`); } });
-  const infoIA = h("p", { class: "note", style: { margin: "8px 0 0" } });
-  const majIA = () => {
-    const f = lireFournisseurIA(uid);
-    modele.value = lireModeleIA(f);
-    modele.placeholder = FOURNISSEURS[f].defaut;
-    infoIA.replaceChildren(`IA utilisée : ${FOURNISSEURS[f].l} — ${FOURNISSEURS[f].aide}. Modèle par défaut : ${FOURNISSEURS[f].defaut}.`);
-  };
-
   const majEtat = () => {
     const v = lireCleApi(uid);
-    etat.replaceChildren(v ? `Une clé ${FOURNISSEURS[detecterFournisseur(v)].l} est enregistrée dans ce navigateur : ${masquerCle(v)}` : "Aucune clé enregistrée dans ce navigateur.");
+    etat.replaceChildren(v ? `Une clé est enregistrée dans ce navigateur : ${masquerCle(v)}` : "Aucune clé enregistrée dans ce navigateur.");
     btnSuppr.disabled = !v;
-    majIA();
   };
   const btnSuppr = h("button", { class: "btn danger", onclick: async () => {
     if (!(await confirmer("Supprimer la clé API ?", "Elle sera effacée de ce navigateur.", { ok: "Supprimer", danger: true }))) return;
@@ -211,18 +194,14 @@ function carteCleApi(uid) {
     const v = input.value.trim();
     if (v.length < 8) return toast("Clé trop courte : vérifiez ce que vous avez collé.", "error");
     if (!enregistrerCleApi(uid, v)) return toast("Ce navigateur refuse l'enregistrement (navigation privée ?).", "error");
-    input.value = ""; input.type = "password"; majEtat(); toast(`Clé ${FOURNISSEURS[detecterFournisseur(v)].l} enregistrée dans ce navigateur`);
+    input.value = ""; input.type = "password"; majEtat(); toast("Clé Gemini enregistrée dans ce navigateur");
   } }, "Enregistrer");
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") btnOk.click(); });
   majEtat();
-  const champ = (libelle, el) => h("label", { style: { display: "flex", alignItems: "center", gap: "10px", marginTop: "12px", flexWrap: "wrap" } },
-    h("span", { class: "note", style: { margin: 0, minWidth: "90px" } }, libelle), el);
-  return h("div", { class: "card" }, h("div", { class: "card-head" }, h("h2", {}, "Clé API (IA)")),
-    h("p", {}, "Sert à « Générer Epack » (Menus) : l'IA propose la température de chaque plat. Google Gemini (clé gratuite sur aistudio.google.com) ou OpenAI. Votre clé est enregistrée uniquement dans ce navigateur, pour ce compte : jamais envoyée à Firebase ni incluse dans les sauvegardes. Sur un autre ordinateur, il faudra la saisir à nouveau."),
+  return h("div", { class: "card" }, h("div", { class: "card-head" }, h("h2", {}, "Clé API Gemini")),
+    h("p", {}, "Sert à « Générer Epack » (Menus) : l'IA propose la température de chaque plat. Votre clé est enregistrée uniquement dans ce navigateur, pour ce compte : jamais envoyée à Firebase ni incluse dans les sauvegardes. Sur un autre ordinateur, il faudra la saisir à nouveau."),
     h("div", { class: "pw-wrap" }, input, oeil),
     h("div", { style: { display: "flex", gap: "8px", marginTop: "10px", flexWrap: "wrap" } }, btnOk, btnSuppr),
     etat,
-    champ("Fournisseur :", choix),
-    champ("Modèle :", modele),
-    infoIA);
+    h("p", { class: "note", style: { margin: "8px 0 0" } }, `IA utilisée : Google Gemini, modèle ${lireModeleIA()} (réglé d'office).`));
 }

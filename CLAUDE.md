@@ -27,7 +27,7 @@ Nom affiché du site : **« Outils cuisine »** (menus, titre d'onglet, connexio
 
 - **Aucune étape de build** : HTML + CSS + JavaScript (modules ES natifs). GitHub Pages sert les fichiers tels quels.
 - Firebase JS SDK **v10.14.1** modulaire, importé depuis `https://www.gstatic.com/firebasejs/10.14.1/…`.
-- Chart.js 4.4.1 et SheetJS 0.18.5 **copiés dans `js/vendor/`** (pas de CDN tiers ; SheetJS sert uniquement à *écrire* l'export, jamais à lire des fichiers).
+- Chart.js 4.4.1, SheetJS 0.18.5, html2canvas 1.4.1 et PptxGenJS 4.0.1 **copiés dans `js/vendor/`** (pas de CDN tiers ; SheetJS sert uniquement à *écrire* l'export, jamais à lire des fichiers).
 - Police Inter (Google Fonts).
 
 ## 3. Arborescence
@@ -57,7 +57,9 @@ css/rapport.css          mise en page du rapport (@page A4 landscape, couleurs p
 js/menus/modele.js       créateur de menus : semaines du mois, journées, labels, logos, bibliothèque de plats (pur)
 js/menus/rendu.js        page menu A4 paysage (même rendu édition / PDF / PNG) + ajustement auto de la taille du texte
 js/menus/import-excel.js import d'un menu Excel (.xlsx/.xlsm) : lecteur zip + XML maison (couleurs de fond, images ancrées)
-js/menus/epack.js        Epack : classement des plats par l'IA (Google Gemini ou OpenAI, depuis le navigateur) + fichier Excel au format matrice Epack
+js/menus/canva.js        export « Canva » : page menu → PowerPoint .pptx A4 paysage (formes, zones de texte, images)
+js/vendor/pptxgen.bundle.js  PptxGenJS 4.0.1 (MIT, chargé à la demande par canva.js)
+js/menus/epack.js        Epack : classement des plats par l'IA (Google Gemini, depuis le navigateur) + fichier Excel au format matrice Epack
 js/views/menus.js        page « Menus » : édition, popups « + », appui long = échanger 2 lignes, images, logos, exports
 css/menus.css            styles du menu (couleurs explicites, pas de color-mix : html2canvas) + outils d'édition
 assets/menus/            logos des labels (fait maison, bio, bio & local, poisson frais, Herriko) + mairie, Ecocert, TBE
@@ -152,7 +154,11 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus », pu
    Chaque journée a un **fond pastel** (`--clair`, version plus légère de la couleur de son en-tête, `--bord` assorti ;
    versions sombres en mode création) ; le jour et la date sont **centrés** (en-tête en grille 3 colonnes, pastilles et « + » à droite).
    **Mode création sur fond noir** (`.mn-page.edition`, logos sur pastilles blanches, encart vacances toujours blanc) ;
-   l'export reste blanc. Exports : PDF A4 paysage (impression, `Menus_AAAA-MM`) et PNG ×3 (html2canvas). Taille du texte ajustée pour que
+   l'export reste blanc. Exports : PDF A4 paysage (impression, `Menus_AAAA-MM`), PNG ×3 (html2canvas) et
+   **« Exporter Canva »** = `Menus_AAAA-MM.pptx` (`exporterCanva`) : parcourt la page d'export rendue et recrée chaque fond/bordure
+   en forme (rectangle arrondi, ellipse, trait du goûter, barre ::after du titre), chaque bloc de texte en zone de texte modifiable
+   (police Fredoka/Inter, taille, couleur, gras, exposant ; marge de largeur pour éviter les retours à la ligne), chaque logo et icône
+   SVG en image PNG ; Canva importe le .pptx (« Importer un fichier ») en gardant tout éditable. Taille du texte ajustée pour que
    tout tienne (mise en page compacte à 5 semaines). Si les règles ne sont pas publiées : écran + bouton « Copier les
    nouvelles règles » (lit `firestore.rules` servi par le site).
    **« Importer Excel »** : lit un menu au format du classeur habituel (en-têtes « Lundi 30 | Mardi 1… » puis 6 lignes ;
@@ -168,25 +174,22 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus », pu
    rouge chaud, bleu clair froid, blanc surgelé, gris ambiant ; badge « ? » = l'IA doute) ; clic = choisir la température
    (`x.temp`, efface `doute`). Goûters **toujours froid**, jamais envoyés à l'IA (bulle fixe). « Générer Epack » : 1) garde les
    températures déjà mises, 2) reprend la **mémoire** (bibliothèque de plats : `temp` du dernier plat identique), 3) envoie toutes
-   les lignes restantes **en une seule demande** à l'IA (**Google Gemini** ou **OpenAI**, cf. Paramètres) : JSON `{lignes: [{id, jour, rang, plat}]}`, l'IA renvoie la même
-   liste avec `temperature` + `doute` (`classerAvecIA`, Chat Completions, `response_format` json_schema strict, modèle
-   `gpt-4o-mini` par défaut) ; sur 429 « rate limit » : attente du délai demandé (Retry-After / « try again in Xs », ≤ 65 s)
-   puis nouvel essai (2 max), affiché dans le bandeau ; 429 `insufficient_quota` = clé sans crédit (message explicite) ;
-   message d'OpenAI recopié dans les autres erreurs. **Gemini** : API native
-   `generativelanguage.googleapis.com/v1beta/models/<modèle>:generateContent` (en-tête `x-goog-api-key`, `responseSchema`
-   JSON, défaut `gemini-2.5-flash`) ; modèle inconnu (404) → liste des modèles de la clé, prend le « flash » le plus récent et
-   le mémorise ; 429 → `retryDelay` puis nouvel essai, limite « par jour » = message dédié ; trois petits points qui sautillent pendant l'appel.
+   les lignes restantes **en une seule demande** à **Google Gemini** (seule IA, modèle fixé dans le code) : JSON `{lignes: [{id, jour, rang, plat}]}`, l'IA renvoie la même
+   liste avec `temperature` + `doute` (`classerAvecIA`, `generateContent` + `responseSchema` JSON, modèle **`gemini-2.5-flash`**
+   en dur dans `cle-api.js` ; en-tête `x-goog-api-key`). Deux adresses Google : AI Studio
+   (`generativelanguage.googleapis.com/v1beta/models/…`, clés « AIza… ») et **Vertex AI** (`aiplatform.googleapis.com/v1/publishers/google/models/…`,
+   clés « AQ.… », essayée en premier pour elles) ; si une adresse refuse la clé, l'autre est essayée, celle qui marche est
+   mémorisée (`eff.iaPoint`). Modèle retiré (404 AI Studio) → « flash » le plus récent de la clé, mémorisé (`eff.iaModeleSecours`) ;
+   429/503 → `retryDelay` puis nouvel essai (3 max), limite « par jour » = message dédié ; trois petits points qui sautillent pendant l'appel.
    Exclus : semaines vacances/retirées, jours sans service, journées libres. « Télécharger le fichier Epack » →
    `epack_<mois>_<année>.xlsx` (Feuil1 : en-têtes 2 lignes + fusions, MENU = « Menu Scolaire » / « Gouters », DLC 3, durée 7,
    DLC livraison -1, profils chaud 63/170, froid 0/6, surgelé -20/-8, **ambiant = règle froid 0/6** ; feuille « Worksheet » :
    stickers 2) ; « * » gardé pour l'Aide UE ; lignes sans température exportées en froid (après confirmation). Chaque
    téléchargement est enregistré dans `epackHistorique` (« Historique » : retélécharger, supprimer).
-7. **Paramètres** — sauvegardes, import JSON, compte, règles Firebase, et **« Clé API (IA) »** (utilisée par Epack) : saisie par l'utilisateur,
+7. **Paramètres** — sauvegardes, import JSON, compte, règles Firebase, et **« Clé API Gemini »** (utilisée par Epack) : saisie par l'utilisateur,
    stockée **uniquement dans le navigateur** (`localStorage` `eff.cleApi.<uid>`, `js/cle-api.js` : `lireCleApi(uid)`),
-   jamais envoyée à Firebase ni incluse dans les sauvegardes ; affichage masqué (4 derniers caractères). « Fournisseur » :
-   automatique d'après la clé (« AIza… » = Gemini, sinon OpenAI) ou forcé (`eff.iaFournisseur`) ; « Modèle » propre à chaque
-   fournisseur (`eff.iaModele` OpenAI, défaut `gpt-4o-mini` ; `eff.iaModele.gemini`, défaut `gemini-2.5-flash`). L'appel part
-   directement du navigateur (CSP `connect-src` : `api.openai.com` et `*.googleapis.com`).
+   jamais envoyée à Firebase ni incluse dans les sauvegardes ; affichage masqué (4 derniers caractères). Pas de choix de
+   fournisseur ni de modèle (choix de l'utilisateur : Gemini en dur). L'appel part directement du navigateur (CSP `connect-src` `*.googleapis.com`).
 
 Grille de saisie : Entrée/↓ ligne suivante, ↑, ←/→ entre colonnes ; enregistrement auto 0,7 s après la frappe ;
 icône d'état par ligne (spinner → ✓, ou ⚠ + toast) ; enregistrement forcé en quittant la page.

@@ -14,27 +14,13 @@ export function supprimerCleApi(uid) {
 /** Affichage masqué : « ••••••••abcd ». */
 export const masquerCle = (v) => (v ? `${"•".repeat(Math.min(12, Math.max(4, v.length - 4)))}${v.slice(-4)}` : "");
 
-/** Fournisseurs d'IA possibles pour Epack. */
-export const FOURNISSEURS = {
-  openai: { l: "OpenAI", defaut: "gpt-4o-mini", aide: "clé « sk-… » (payante, quelques centimes)" },
-  gemini: { l: "Google Gemini", defaut: "gemini-2.5-flash", aide: "clé « AIza… » (gratuite sur aistudio.google.com)" },
-};
-/** Devine le fournisseur d'après la clé : Google = « AIza… », OpenAI = « sk-… ». */
-export const detecterFournisseur = (cleApi) => (/^AIza/.test(cleApi || "") ? "gemini" : "openai");
-
+/** IA utilisée par Epack : Google Gemini, modèle fixé dans le code (pas de réglage). */
+export const MODELE_GEMINI = "gemini-2.5-flash";
 const lire = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
 const ecrire = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* ignoré */ } };
-
-/** Choix enregistré : "" = automatique (d'après la clé), "openai" ou "gemini". */
-export const lireChoixFournisseur = () => (FOURNISSEURS[lire("eff.iaFournisseur")] ? lire("eff.iaFournisseur") : "");
-export const enregistrerChoixFournisseur = (v) => ecrire("eff.iaFournisseur", FOURNISSEURS[v] ? v : "");
-/** Fournisseur effectif pour ce compte. */
-export const lireFournisseurIA = (uid) => lireChoixFournisseur() || detecterFournisseur(lireCleApi(uid));
-
-/** Modèle utilisé pour chaque fournisseur (réglable dans Paramètres), commun à ce navigateur. */
-const cleModele = (f) => (f === "gemini" ? "eff.iaModele.gemini" : "eff.iaModele");
-export const MODELE_IA_DEFAUT = FOURNISSEURS.openai.defaut;
-export const lireModeleIA = (f = "openai") => lire(cleModele(f)) || FOURNISSEURS[f]?.defaut || MODELE_IA_DEFAUT;
-export function enregistrerModeleIA(f, v) {
-  ecrire(cleModele(f), v && v !== FOURNISSEURS[f]?.defaut ? v : "");
-}
+/** Modèle à utiliser : celui du code, sauf si Google a dû le remplacer (modèle retiré) — remplacement mémorisé. */
+export const lireModeleIA = () => lire("eff.iaModeleSecours") || MODELE_GEMINI;
+export const enregistrerModeleSecours = (m) => ecrire("eff.iaModeleSecours", m && m !== MODELE_GEMINI ? m : "");
+/** Adresse Google qui a accepté la clé (« studio » = AI Studio, « vertex » = Vertex AI), pour commencer par elle. */
+export const lirePointIA = () => lire("eff.iaPoint");
+export const enregistrerPointIA = (v) => ecrire("eff.iaPoint", v);
