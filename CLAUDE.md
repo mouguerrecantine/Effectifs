@@ -107,6 +107,9 @@ Volume ≈ 450 docs/an → largement dans le quota gratuit.
 ## 6. Interface
 
 Barre latérale (Tableau de bord, Bilan annuel | Saisie : Repas & goûters, Mercredis, Vacances | Paramètres, Déconnexion)
+**Rétractable** : bouton flèche rond (bord du panneau, à mi-hauteur) — clic ou glisser à gauche/droite ; replié, une bande
+de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus », puis revient au choix de l'utilisateur ailleurs
+(`eff.sidebar.ferme`, classe `body.sb-ferme`). Les Menus se redessinent via ResizeObserver.
 + barre haute (titre, sous-titre, sélecteur d'année ‹ 2026 ›, mémorisé dans localStorage).
 
 1. **Connexion** — e-mail, mot de passe (afficher/masquer), « mot de passe oublié » (e-mail Firebase), fond animé.

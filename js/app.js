@@ -18,7 +18,7 @@ const ROUTES = {
   parametres: { title: "Paramètres", icon: "settings", view: () => import("./views/parametres.js") },
 };
 
-const state = { year: pref.get("year", new Date().getFullYear()), current: null, shell: null, renderId: 0 };
+const state = { year: pref.get("year", new Date().getFullYear()), current: null, shell: null, renderId: 0, sbChoix: pref.get("sidebar.ferme", false) };
 let auth, store;
 
 function brand() {
@@ -85,13 +85,38 @@ function renderShell(user) {
       nav("parametres"),
       h("a", { href: "#", onclick: async (e) => { e.preventDefault(); if (await leave()) auth.logout(); } },
         h("span", { html: icon("logout").innerHTML, style: { display: "inline-flex" } }), "Déconnexion")));
-  root.replaceChildren(h("div", { class: "shell" }, sidebar,
+  // Bouton pour replier / déplier le panneau (clic, ou glisser vers la gauche / la droite).
+  const bascule = h("button", { class: "sb-toggle", "aria-label": "Replier ou déplier le menu", title: "Replier / déplier le menu",
+    html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>' });
+  bascule.addEventListener("pointerdown", (e) => {
+    const x0 = e.clientX;
+    let fait = false;
+    const bouge = (ev) => {
+      const dx = ev.clientX - x0;
+      if (!fait && Math.abs(dx) > 40) { fait = true; replier(dx < 0, true); }
+    };
+    const leve = () => {
+      window.removeEventListener("pointermove", bouge); window.removeEventListener("pointerup", leve);
+      if (!fait) replier(!document.body.classList.contains("sb-ferme"), true);
+    };
+    window.addEventListener("pointermove", bouge); window.addEventListener("pointerup", leve);
+  });
+  sidebar.addEventListener("click", (e) => { // la bande visible quand c'est replié rouvre aussi le menu
+    if (document.body.classList.contains("sb-ferme") && !e.target.closest(".sb-toggle")) { e.preventDefault(); replier(false, true); }
+  });
+  root.replaceChildren(h("div", { class: "shell" }, sidebar, bascule,
     h("main", { class: "main" },
       h("div", { class: "topbar" }, h("div", {}, title, subtitle), yearPicker),
       content)));
   state.shell = { title, subtitle, yearLabel, yearPicker, content, sidebar };
   navigate();
   setTimeout(() => sauvegardeAutoSiBesoin(store), 4000); // sauvegarde mensuelle automatique (si due)
+}
+
+/** Replie (true) ou déplie (false) le panneau de gauche. `choix` = action de l'utilisateur (mémorisée). */
+function replier(ferme, choix = false) {
+  document.body.classList.toggle("sb-ferme", ferme);
+  if (choix) { state.sbChoix = ferme; pref.set("sidebar.ferme", ferme); }
 }
 
 /** Termine proprement la page courante (enregistre la saisie en attente). */
@@ -120,6 +145,8 @@ async function navigate() {
   const r = ROUTES[key];
   const s = state.shell;
   s.sidebar.querySelectorAll("a[data-route]").forEach((a) => a.classList.toggle("active", a.dataset.route === key));
+  // Menus : le panneau se replie tout seul pour laisser la place au menu ; ailleurs, on revient au choix de l'utilisateur.
+  replier(key === "menus" ? true : !!state.sbChoix);
   s.title.textContent = r.title;
   s.subtitle.textContent = "";
   s.yearLabel.replaceChildren(h("span", {}, state.year));

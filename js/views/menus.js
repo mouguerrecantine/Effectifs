@@ -292,8 +292,14 @@ export async function render(page, { year, store, auth, setSubtitle }) {
   const surTouche = (e) => { if (e.key === "Escape") fermerPop(); };
   document.addEventListener("mousedown", fermerSurClic);
   document.addEventListener("keydown", surTouche);
-  const surResize = () => { if (menu) dessiner(); };
-  window.addEventListener("resize", surResize);
+  let largeur = 0, attente = null;
+  const observateur = new ResizeObserver(() => {
+    const l = scene.clientWidth;
+    if (!menu || Math.abs(l - largeur) < 4) return;
+    largeur = l;
+    clearTimeout(attente); attente = setTimeout(() => { if (!scene.querySelector(".mn-edition")) dessiner(); }, 120);
+  });
+  observateur.observe(scene);
 
   // ---------- Appui long : déplacer une ligne (échange avec la ligne visée) ----------
   scene.addEventListener("pointerdown", (e) => {
@@ -517,7 +523,7 @@ export async function render(page, { year, store, auth, setSubtitle }) {
       fermerPop(); fermerSugg();
       document.removeEventListener("mousedown", fermerSurClic);
       document.removeEventListener("keydown", surTouche);
-      window.removeEventListener("resize", surResize);
+      observateur.disconnect();
     },
   };
 }
