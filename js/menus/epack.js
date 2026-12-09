@@ -7,77 +7,104 @@ export const MODELE_DEFAUT = "gpt-4o-mini";
 const URL_API = "https://api.openai.com/v1/chat/completions";
 
 const CONSIGNES = `Tu aides une cuisine de restauration scolaire à préparer ses fiches de traçabilité (températures).
-Pour chaque plat du menu, indique sa température de distribution :
+Tu reçois le menu du mois en JSON : une liste "lignes" (id, jour, rang dans le repas, plat).
+Renvoie exactement la même liste, une entrée par id reçu, en ajoutant à chaque ligne sa température de distribution :
 - "chaud" : servi chaud, au-dessus de 63 °C (plats cuisinés, viandes, poissons cuits, soupes, potages, veloutés, légumes ou féculents cuits servis chauds, gratins, pâtes, riz, frites…).
 - "froid" : servi froid, conservé entre 0 et 6 °C (crudités, salades, entrées froides, charcuterie, poisson froid, laitages, yaourts, fromages, desserts frais, pâtisseries à la crème, compotes en coupelle…).
 - "surgele" : servi congelé, entre -20 et -8 °C (glaces, sorbets, barres glacées, bûches glacées, esquimaux…).
 - "ambiant" : produit stable à température ambiante qui n'a pas besoin du froid (fruit entier, biscuit sec, pain, gâteau sec, compote en gourde…).
-"rang" précise la place du plat dans le repas (entrée, plat, accompagnement, dessert) : sers-t'en pour trancher (ex. « Carottes » en accompagnement = chaud, en entrée = râpées, froid).
-Mets "doute" à true seulement quand le nom est vraiment ambigu et qu'une personne devrait vérifier (ex. « Bûche maison » : pâtissière froide ou glacée ?). Réponds pour chaque identifiant "i" reçu, sans en oublier.`;
+Sers-toi du rang pour trancher (ex. « Carottes » en accompagnement = cuites, chaud ; en entrée = râpées, froid).
+Mets "doute" à true seulement quand le nom est vraiment ambigu et qu'une personne devrait vérifier (ex. « Bûche maison » : pâtissière froide ou glacée ?).`;
 
 const SCHEMA = {
   type: "object",
   properties: {
-    plats: {
+    lignes: {
       type: "array",
       items: {
         type: "object",
         properties: {
-          i: { type: "integer" },
+          id: { type: "integer" },
           temperature: { type: "string", enum: ["chaud", "froid", "surgele", "ambiant"] },
           doute: { type: "boolean" },
         },
-        required: ["i", "temperature", "doute"],
+        required: ["id", "temperature", "doute"],
         additionalProperties: false,
       },
     },
   },
-  required: ["plats"],
+  required: ["lignes"],
   additionalProperties: false,
 };
 
 /** Erreur lisible pour l'utilisateur. */
 export class ErreurIA extends Error {}
 
+const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+/** Délai demandé par OpenAI (« Please try again in 20s / 1.5s / 120ms / 2m3s »), en secondes. */
+function delaiDemande(rep, message) {
+  const h = Number(rep.headers.get("retry-after"));
+  if (h > 0) return h;
+  const m = /try again in\s+(?:(\d+)m)?\s*(?:([\d.]+)s)?\s*(?:(\d+)ms)?/i.exec(message || "");
+  if (!m || !(m[1] || m[2] || m[3])) return null;
+  return Number(m[1] || 0) * 60 + Number(m[2] || 0) + Number(m[3] || 0) / 1000;
+}
+
 /**
- * Classe des plats. plats = [{ i, t, rang }]. Renvoie Map(i → { temperature, doute }).
+ * Classe tout le menu en UNE demande. lignes = [{ id, jour, rang, plat }].
+ * Renvoie Map(id → { temperature, doute }). onAttente(secondes) : OpenAI a demandé de patienter avant un nouvel essai.
  */
-export async function classerAvecIA(plats, { cle, modele = MODELE_DEFAUT }) {
+export async function classerAvecIA(lignes, { cle, modele = MODELE_DEFAUT, onAttente = () => {} }) {
   if (!cle) throw new ErreurIA("Aucune clé API : ajoutez votre clé OpenAI dans Paramètres > Clé API.");
-  let rep;
-  try {
-    rep = await fetch(URL_API, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${cle}` },
-      body: JSON.stringify({
-        model: modele || MODELE_DEFAUT,
-        messages: [
-          { role: "system", content: CONSIGNES },
-          { role: "user", content: JSON.stringify({ plats }) },
-        ],
-        response_format: { type: "json_schema", json_schema: { name: "temperatures", strict: true, schema: SCHEMA } },
-      }),
-    });
-  } catch {
-    throw new ErreurIA("Impossible de joindre OpenAI (connexion internet ?).");
-  }
-  let corps = null;
-  try { corps = await rep.json(); } catch { /* corps vide */ }
-  if (!rep.ok) {
-    const code = corps?.error?.code || "";
+  const corpsDemande = JSON.stringify({
+    model: modele || MODELE_DEFAUT,
+    messages: [
+      { role: "system", content: CONSIGNES },
+      { role: "user", content: JSON.stringify({ lignes }) },
+    ],
+    response_format: { type: "json_schema", json_schema: { name: "menu_temperatures", strict: true, schema: SCHEMA } },
+  });
+  for (let essai = 0; ; essai++) {
+    let rep;
+    try {
+      rep = await fetch(URL_API, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${cle}` }, body: corpsDemande });
+    } catch {
+      throw new ErreurIA("Impossible de joindre OpenAI (connexion internet ?).");
+    }
+    let corps = null;
+    try { corps = await rep.json(); } catch { /* corps vide */ }
+    if (rep.ok) return lireReponse(corps);
+    const err = corps?.error || {};
+    const code = err.code || err.type || "";
+    const detail = err.message ? ` (OpenAI : « ${err.message.slice(0, 220)} »)` : "";
     if (rep.status === 401) throw new ErreurIA("Clé API refusée par OpenAI : vérifiez-la dans Paramètres > Clé API.");
-    if (rep.status === 429 && code === "insufficient_quota") throw new ErreurIA("Cette clé OpenAI n'a plus de crédit (quota épuisé). Ajoutez du crédit sur platform.openai.com ou utilisez le mode manuel.");
-    if (rep.status === 429) throw new ErreurIA("Trop de demandes envoyées à OpenAI : réessayez dans une minute.");
-    if (rep.status === 404 || code === "model_not_found") throw new ErreurIA(`Modèle « ${modele} » indisponible pour cette clé : changez-le dans Paramètres > Clé API.`);
-    throw new ErreurIA(`OpenAI a répondu par une erreur (${rep.status}) : ${corps?.error?.message || "inconnue"}`);
+    if (rep.status === 429 && /insufficient_quota|billing/.test(`${code} ${err.type || ""}`)) {
+      throw new ErreurIA("Cette clé OpenAI n'a pas de crédit (quota à 0 €) : l'API d'OpenAI n'est pas gratuite, il faut ajouter quelques euros sur platform.openai.com › Billing. En attendant, le mode manuel fonctionne.");
+    }
+    if (rep.status === 429) {
+      const attente = delaiDemande(rep, err.message);
+      if (essai < 2 && (attente === null || attente <= 65)) {
+        const s = Math.ceil(attente ?? (essai ? 30 : 15));
+        onAttente(s);
+        await pause(s * 1000);
+        continue;
+      }
+      throw new ErreurIA(`OpenAI limite le nombre de demandes pour cette clé : réessayez dans quelques minutes.${detail}`);
+    }
+    if (rep.status === 404 || code === "model_not_found") throw new ErreurIA(`Modèle « ${modele} » indisponible pour cette clé : changez-le dans Paramètres > Clé API.${detail}`);
+    throw new ErreurIA(`OpenAI a répondu par une erreur (${rep.status})${detail || "."}`);
   }
+}
+
+function lireReponse(corps) {
   const choix = corps?.choices?.[0];
   if (choix?.message?.refusal) throw new ErreurIA("L'IA a refusé de répondre. Utilisez le mode manuel.");
+  if (choix?.finish_reason === "length") throw new ErreurIA("Réponse de l'IA coupée (menu trop long) : réessayez.");
   let donnees;
   try { donnees = JSON.parse(choix?.message?.content || ""); } catch { throw new ErreurIA("Réponse de l'IA illisible : réessayez."); }
   const out = new Map();
-  for (const p of donnees.plats || []) {
-    if (["chaud", "froid", "surgele", "ambiant"].includes(p.temperature)) out.set(p.i, { temperature: p.temperature, doute: !!p.doute });
+  for (const p of donnees.lignes || []) {
+    if (["chaud", "froid", "surgele", "ambiant"].includes(p.temperature)) out.set(p.id, { temperature: p.temperature, doute: !!p.doute });
   }
   return out;
 }

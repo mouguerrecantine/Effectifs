@@ -29,12 +29,24 @@ export const label = (k) => LABELS.find((x) => x.k === k);
 /** Logos de mise en page fournis avec le site (les images importées s'y ajoutent : id "img:<id>"). */
 export const LOGOS_INTEGRES = [
   { id: "asset:mairie", l: "Mairie de Mouguerre", src: "assets/menus/mairie-mouguerre.png" },
-  { id: "asset:ecocert-cuisine", l: "Label Ecocert En Cuisine", src: "assets/menus/ecocert-en-cuisine.png" },
-  { id: "asset:ecocert-bien-etre", l: "Label Ecocert bien-être durable", src: "assets/menus/ecocert-bien-etre.png" },
+  { id: "asset:ecocert-cuisine", l: "Label Ecocert En Cuisine (niveau 2)", src: "assets/menus/ecocert-en-cuisine.png" },
   { id: "asset:territoire-bio", l: "Territoire Bio Engagé", src: "assets/menus/territoire-bio-engage.png" },
 ];
 /** En-tête : mairie à gauche, les deux labels à droite ; partenaires dans le bandeau du bas. */
-export const CONFIG_DEFAUT = { gauche: ["asset:mairie"], droite: ["asset:ecocert-cuisine", "asset:ecocert-bien-etre"], pied: ["asset:territoire-bio"] };
+export const CONFIG_DEFAUT = { gauche: ["asset:mairie"], droite: ["asset:ecocert-cuisine", "asset:territoire-bio"], pied: [] };
+
+/**
+ * Réglages des logos à jour : le logo « Ecocert bien-être » (supprimé) est remplacé par « Territoire Bio Engagé »
+ * en haut à droite, et un logo déjà dans l'en-tête n'est pas répété dans le bandeau du bas.
+ */
+export function normaliserConfig(c) {
+  const cfg = { ...structuredClone(CONFIG_DEFAUT), ...(c ? structuredClone(c) : {}) };
+  for (const k of ["gauche", "droite", "pied"]) cfg[k] = (cfg[k] || []).map((id) => (id === "asset:ecocert-bien-etre" ? (k === "pied" ? null : "asset:territoire-bio") : id)).filter(Boolean);
+  for (const k of ["gauche", "droite", "pied"]) cfg[k] = cfg[k].filter((id, i, t) => t.indexOf(id) === i);
+  const enHaut = new Set([...cfg.gauche, ...cfg.droite]);
+  cfg.pied = cfg.pied.filter((id) => !enHaut.has(id));
+  return cfg;
+}
 
 export const cleMois = (annee, mois0) => `${annee}-${String(mois0 + 1).padStart(2, "0")}`;
 export const titreDefaut = (mois) => `Menus de ${MOIS[Number(mois.slice(5)) - 1].toLowerCase()} ${mois.slice(0, 4)}`;

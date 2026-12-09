@@ -49,12 +49,16 @@ function semaine(menu, lundi, edition, epack = false) {
     const libre = !!j.libre;                     // journée libre : un seul texte à la place des 6 lignes
     const ferme = !libre && estFerme(j, date);
     const autreMois = d.getMonth() !== moisCourant;
+    // En-tête en 3 colonnes : le jour et la date restent centrés, les pastilles et le « + » à droite
     const entete = h("div", { class: "mn-date" },
-      h("span", { class: "mn-jsem" }, JOURS[i]),
-      h("span", { class: "mn-jnum" }, String(d.getDate()), autreMois ? h("small", {}, ` ${MOIS_ABR[d.getMonth()]}`) : null),
-      j.veg && !ferme ? h("span", { class: "mn-badge veg", title: "Menu végétarien", html: ICONES.feuille }) : null,
-      j.anniv && !ferme ? h("span", { class: "mn-badge anniv", title: "Journée anniversaire", html: ICONES.gateau }) : null,
-      edition ? h("button", { class: "mn-plus edit-only", "data-act": "jour", "data-date": date, title: "Options de la journée", html: ICONES.plus }) : null);
+      h("span", { class: "mn-date-g" }),
+      h("span", { class: "mn-date-t" },
+        h("span", { class: "mn-jsem" }, JOURS[i]),
+        h("span", { class: "mn-jnum" }, String(d.getDate()), autreMois ? h("small", {}, ` ${MOIS_ABR[d.getMonth()]}`) : null)),
+      h("span", { class: "mn-date-d" },
+        j.veg && !ferme ? h("span", { class: "mn-badge veg", title: "Menu végétarien", html: ICONES.feuille }) : null,
+        j.anniv && !ferme ? h("span", { class: "mn-badge anniv", title: "Journée anniversaire", html: ICONES.gateau }) : null,
+        edition ? h("button", { class: "mn-plus edit-only", "data-act": "jour", "data-date": date, title: "Options de la journée", html: ICONES.plus }) : null));
     const corps = libre
       ? h("div", { class: `mn-libre${j.texte ? "" : " vide"}`, "data-act": edition ? "libre" : null, "data-date": date, "data-ph": "Texte libre…" }, j.texte || "")
       : ferme

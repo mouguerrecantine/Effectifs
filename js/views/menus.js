@@ -20,7 +20,7 @@ export async function render(page, { year, store, auth, setSubtitle }) {
   let tous, config, imagesInfo;
   try {
     const [m, c, im] = await Promise.all([store.listerMenus(), store.chargerConfigMenus(), store.listerImagesMenus()]);
-    tous = m; config = c || structuredClone(M.CONFIG_DEFAUT); imagesInfo = im;
+    tous = m; config = M.normaliserConfig(c); imagesInfo = im;
   } catch (e) {
     if (e?.code !== "permission-denied") throw e;
     page.append(alerteRegles(auth?.currentUid?.()));
@@ -47,7 +47,7 @@ export async function render(page, { year, store, auth, setSubtitle }) {
   let mois0 = year === maintenant.getFullYear() ? maintenant.getMonth() : 0;
   let menu = null;
   let timer = null, enCours = false, justeGlisse = false, pop = null, sugg = null;
-  let modeEpack = false, iaEnCours = false, nbHistorique = 0;
+  let modeEpack = false, iaEnCours = false, nbHistorique = 0, messageIA = "";
   const barreEpack = h("div", { class: "mn-epack-bar", hidden: true });
   const inputExcel = h("input", { type: "file", accept: ".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", hidden: true,
     onchange: () => { const f = inputExcel.files[0]; inputExcel.value = ""; if (f) importerExcel(f); } });
@@ -576,7 +576,7 @@ export async function render(page, { year, store, auth, setSubtitle }) {
     const c = compterEpack();
     barreEpack.replaceChildren(
       h("div", { class: "mn-epack-titre" }, h("b", {}, "Mode Epack"),
-        iaEnCours ? h("span", { class: "mn-epack-ia" }, pointsAttente(), "L'IA classe les plats")
+        iaEnCours ? h("span", { class: "mn-epack-ia" }, pointsAttente(), messageIA || "L'IA classe les plats")
           : h("span", { class: "note" }, `${c.total} lignes · ${c.sans ? `${c.sans} sans température` : "toutes renseignées"}${c.doute ? ` · ${c.doute} à vérifier (?)` : ""}`)),
       h("div", { class: "mn-epack-legende" }, ...M.TEMPS.map((t) => h("span", {}, pastille(t.k), t.l, c[t.k] ? h("b", {}, ` ${c[t.k]}`) : null))),
       h("div", { class: "mn-epack-actions" },
@@ -608,46 +608,43 @@ export async function render(page, { year, store, auth, setSubtitle }) {
     if (!M.lignesEpack(menu).length) { toast("Ce menu n'a encore aucun plat à exporter.", "error"); return; }
     const lignes = M.lignesEpack(menu).filter((l) => !M.estGouter(l.i)); // goûters : toujours froid, sans IA
     let memoire = 0;
-    const inconnus = new Map(); // clé normalisée → { t, rang, lignes }
+    const aEnvoyer = []; // toutes les lignes encore sans température, envoyées en UNE seule demande
     for (const l of lignes) {
       if (l.x.temp) continue; // déjà renseigné (à la main ou avant) : on garde
-      const k = M.norm(l.x.t);
-      const connu = biblio.get(k)?.temp;
+      const connu = biblio.get(M.norm(l.x.t))?.temp;
       if (connu) { l.x.temp = connu; delete l.x.doute; memoire++; continue; }
-      if (!inconnus.has(k)) inconnus.set(k, { t: l.x.t.trim(), rang: M.LIGNES[l.i].toLowerCase(), lignes: [] });
-      inconnus.get(k).lignes.push(l);
+      aEnvoyer.push(l);
     }
     modeEpack = true;
     let ia = 0, doutes = 0, erreur = false;
-    if (inconnus.size) {
+    if (aEnvoyer.length) {
       const cle = lireCleApi(auth?.currentUid?.());
       if (!cle) {
         if (memoire) modifie();
         dessiner();
-        toast(`${memoire ? `${memoire} plat(s) repris de la mémoire. ` : ""}Pour les ${inconnus.size} autre(s) : ajoutez votre clé OpenAI dans Paramètres › Clé API, ou choisissez les températures à la main (bulles).`, "error");
+        toast(`${memoire ? `${memoire} plat(s) repris de la mémoire. ` : ""}Pour les ${aEnvoyer.length} autre(s) : ajoutez votre clé OpenAI dans Paramètres › Clé API, ou choisissez les températures à la main (bulles).`, "error");
         return;
       }
-      iaEnCours = true; dessiner();
-      const liste = [...inconnus.values()];
+      iaEnCours = true; messageIA = ""; dessiner();
+      const nomJour = (iso) => { const d = new Date(`${iso}T00:00:00`); return `${M.JOURS[(d.getDay() + 6) % 7].toLowerCase()} ${d.getDate()}/${d.getMonth() + 1}`; };
       try {
-        const res = await classerAvecIA(liste.map((p, n) => ({ i: n, t: p.t, rang: p.rang })), { cle, modele: lireModeleIA() });
-        liste.forEach((p, n) => {
-          const r = res.get(n);
+        const res = await classerAvecIA(
+          aEnvoyer.map((l, id) => ({ id, jour: nomJour(l.date), rang: M.LIGNES[l.i].toLowerCase(), plat: l.x.t.trim() })),
+          { cle, modele: lireModeleIA(), onAttente: (sec) => { messageIA = `OpenAI demande de patienter : nouvel essai dans ${sec} s`; dessinerBarreEpack(); } });
+        aEnvoyer.forEach((l, id) => {
+          const r = res.get(id);
           if (!r) return;
-          for (const l of p.lignes) {
-            l.x.temp = r.temperature;
-            if (r.doute) l.x.doute = true; else delete l.x.doute;
-            M.ajouterPlat(biblio, l.x);
-          }
-          ia += p.lignes.length;
-          if (r.doute) doutes += p.lignes.length;
+          l.x.temp = r.temperature;
+          if (r.doute) { l.x.doute = true; doutes++; } else delete l.x.doute;
+          M.ajouterPlat(biblio, l.x);
+          ia++;
         });
       } catch (e) {
-        console.error(e);
+        if (!(e instanceof ErreurIA)) console.error(e);
         erreur = true;
         toast(e instanceof ErreurIA ? e.message : "L'IA n'a pas pu classer les plats. Vous pouvez choisir les températures à la main.", "error");
       }
-      iaEnCours = false;
+      iaEnCours = false; messageIA = "";
     }
     if (memoire || ia) modifie();
     dessiner();

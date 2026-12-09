@@ -146,7 +146,11 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus », pu
    dessin viendra plus tard), pas de service (auto les jours fériés), **journée libre** (vide la journée et la remplace par un texte libre éditable :
    `libre: true, texte`). **Appui long (420 ms) sur une ligne = la déplacer ;
    déposée sur une autre ligne (même autre jour), les deux s'échangent.** Enregistrement auto (0,8 s). En-tête : mairie
-   à gauche, 2 labels à droite ; bandeau légende toujours en bas + partenaires — réglables via « Logos » (`config/menus`).
+   à gauche, à droite Ecocert En Cuisine **niveau 2** (carottes) + **Territoire Bio Engagé** ; bandeau légende toujours en bas
+   (+ partenaires, vide par défaut) — réglables via « Logos » (`config/menus`, passé par `normaliserConfig` : l'ancien logo
+   « Ecocert bien-être », supprimé, est remplacé par TBE et un logo de l'en-tête n'est pas répété en bas).
+   Chaque journée a un **fond pastel** (`--clair`, version plus légère de la couleur de son en-tête, `--bord` assorti ;
+   versions sombres en mode création) ; le jour et la date sont **centrés** (en-tête en grille 3 colonnes, pastilles et « + » à droite).
    **Mode création sur fond noir** (`.mn-page.edition`, logos sur pastilles blanches, encart vacances toujours blanc) ;
    l'export reste blanc. Exports : PDF A4 paysage (impression, `Menus_AAAA-MM`) et PNG ×3 (html2canvas). Taille du texte ajustée pour que
    tout tienne (mise en page compacte à 5 semaines). Si les règles ne sont pas publiées : écran + bouton « Copier les
@@ -163,9 +167,12 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus », pu
    **Epack** (traçabilité des températures) : « Éditer Epack » = mode Epack : une bulle à gauche de chaque plat (« – » si vide ;
    rouge chaud, bleu clair froid, blanc surgelé, gris ambiant ; badge « ? » = l'IA doute) ; clic = choisir la température
    (`x.temp`, efface `doute`). Goûters **toujours froid**, jamais envoyés à l'IA (bulle fixe). « Générer Epack » : 1) garde les
-   températures déjà mises, 2) reprend la **mémoire** (bibliothèque de plats : `temp` du dernier plat identique), 3) envoie le
-   reste (plats uniques + rang entrée/plat/accompagnement/dessert) à **OpenAI** (`classerAvecIA`, Chat Completions,
-   `response_format` json_schema strict, modèle `gpt-4o-mini` par défaut) ; trois petits points qui sautillent pendant l'appel.
+   températures déjà mises, 2) reprend la **mémoire** (bibliothèque de plats : `temp` du dernier plat identique), 3) envoie toutes
+   les lignes restantes **en une seule demande** à **OpenAI** : JSON `{lignes: [{id, jour, rang, plat}]}`, l'IA renvoie la même
+   liste avec `temperature` + `doute` (`classerAvecIA`, Chat Completions, `response_format` json_schema strict, modèle
+   `gpt-4o-mini` par défaut) ; sur 429 « rate limit » : attente du délai demandé (Retry-After / « try again in Xs », ≤ 65 s)
+   puis nouvel essai (2 max), affiché dans le bandeau ; 429 `insufficient_quota` = clé sans crédit (message explicite) ;
+   message d'OpenAI recopié dans les autres erreurs ; trois petits points qui sautillent pendant l'appel.
    Exclus : semaines vacances/retirées, jours sans service, journées libres. « Télécharger le fichier Epack » →
    `epack_<mois>_<année>.xlsx` (Feuil1 : en-têtes 2 lignes + fusions, MENU = « Menu Scolaire » / « Gouters », DLC 3, durée 7,
    DLC livraison -1, profils chaud 63/170, froid 0/6, surgelé -20/-8, **ambiant = règle froid 0/6** ; feuille « Worksheet » :
