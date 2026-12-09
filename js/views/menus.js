@@ -6,6 +6,7 @@ import * as M from "../menus/modele.js";
 import { rendreMenu, ajusterTaille, ICONES } from "../menus/rendu.js";
 import { classerAvecIA, ErreurIA, telechargerEpack, nomFichierEpack, pointsAttente } from "../menus/epack.js";
 import { lireCleApi, lireModeleIA } from "../cle-api.js";
+import { lireMenuExcel, placerSemaines, ErreurImport } from "../menus/import-excel.js";
 
 const POUBELLE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>';
 const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
@@ -48,6 +49,8 @@ export async function render(page, { year, store, auth, setSubtitle }) {
   let timer = null, enCours = false, justeGlisse = false, pop = null, sugg = null;
   let modeEpack = false, iaEnCours = false, nbHistorique = 0;
   const barreEpack = h("div", { class: "mn-epack-bar", hidden: true });
+  const inputExcel = h("input", { type: "file", accept: ".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", hidden: true,
+    onchange: () => { const f = inputExcel.files[0]; inputExcel.value = ""; if (f) importerExcel(f); } });
 
   const zoneMois = h("div", {});
   const statut = h("span", { class: "mn-statut" });
@@ -60,10 +63,11 @@ export async function render(page, { year, store, auth, setSubtitle }) {
         h("button", { class: "btn btn-ia", onclick: () => genererEpack(), title: "L'IA propose une température pour chaque plat" },
           h("span", { html: ETINCELLES, style: { display: "inline-flex" } }), "Générer Epack"),
         h("button", { class: "btn btn-epack", onclick: () => basculerEpack(), title: "Vérifier ou saisir les températures à la main" }, ico("edit"), "Éditer Epack"),
+        btn("Importer Excel", "upload", () => inputExcel.click()),
         btn("Logos", "settings", ouvrirLogos),
         btn("Image PNG", "download", exporterPng),
         btn("Exporter en PDF", "print", exporterPdf, "btn primary"))),
-    barreSemaines, barreEpack, scene,
+    barreSemaines, barreEpack, scene, inputExcel,
     h("p", { class: "mn-aide" }, "Astuce : en tapant un plat déjà utilisé, l'app le propose avec ses labels. Les modifications sont enregistrées automatiquement."));
 
   const setStatut = (etat) => {
@@ -485,6 +489,65 @@ export async function render(page, { year, store, auth, setSubtitle }) {
     remplir();
     modal("Logos de la mise en page", "En-tête : la mairie à gauche, les labels à droite. Bandeau du bas : les partenaires. Valable pour tous les menus.",
       h("div", {}, input, liste), () => [h("button", { class: "btn", onclick: () => input.click() }, ico("upload"), "Importer un logo")]);
+  }
+
+  // ---------- Import d'un menu Excel ----------
+  async function importerExcel(fichier) {
+    fermerPop();
+    let analyse;
+    try { analyse = await lireMenuExcel(fichier); }
+    catch (e) { if (!(e instanceof ErreurImport)) console.error(e); toast(e instanceof ErreurImport ? e.message : "Fichier Excel illisible.", "error"); return; }
+    const lundis = M.semainesDuMois(menu.mois);
+    const placees = placerSemaines(analyse, lundis);
+    const nomMois = M.titreDefaut(menu.mois).replace("Menus de ", "");
+    if (!placees.length) {
+      const lu = analyse.mois !== null ? ` Le titre du fichier parle de ${["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"][analyse.mois]} : choisissez ce mois avec les pastilles, puis réimportez.` : "";
+      toast(`Les dates du fichier ne correspondent à aucune semaine de ${nomMois}.${lu}`, "error");
+      return;
+    }
+    const fmt = (iso) => { const d = new Date(`${iso}T00:00:00`); return `${d.getDate()} ${["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."][d.getMonth()]}`; };
+    const vac = analyse.vacances ? lundis.filter((l) => !placees.some((p) => p.lundi === l)) : [];
+    const jours = placees.flatMap((p) => p.jours);
+    const nbPlats = jours.reduce((n, j) => n + j.lignes.filter((x) => x.t).length, 0);
+    const nbUe = jours.reduce((n, j) => n + j.lignes.filter((x) => x.t && x.ue).length, 0);
+    const nbVeg = jours.filter((j) => j.veg).length;
+    const dejaRempli = placees.some((p) => M.joursSemaine(p.lundi).some((d) => menu.jours[d]?.lignes?.some((x) => x.t)));
+    const ligne = (titre, valeur) => h("div", { class: "mn-import-l" }, h("span", {}, titre), h("b", {}, valeur));
+    const resume = h("div", { class: "mn-import" },
+      ligne("Semaines de menu", placees.map((p) => fmt(p.lundi)).join(" · ")),
+      vac.length ? ligne("Vacances", vac.map(fmt).join(" · ")) : null,
+      ligne("Plats", String(nbPlats)),
+      ligne("Labels reconnus", String(analyse.labels)),
+      ligne("Aide UE (*)", String(nbUe)),
+      ligne("Journées végétariennes", String(nbVeg)),
+      analyse.semaines.length > placees.length ? h("p", { class: "note" }, `${analyse.semaines.length - placees.length} semaine(s) du fichier ne tombent pas en ${nomMois} : ignorées.`) : null,
+      dejaRempli ? h("p", { class: "mn-import-alerte" }, "Ces semaines contiennent déjà des plats : ils seront remplacés par ceux du fichier.") : null);
+    modal(`Importer « ${fichier.name} » dans ${nomMois}`, "Vérifiez ce qui a été lu dans le fichier :", resume, (fermer) => [
+      h("button", { class: "btn primary", onclick: () => { fermer(); appliquerImport(placees, vac); } }, ico("upload"), "Importer"),
+    ]);
+  }
+
+  function appliquerImport(placees, vac) {
+    for (const p of placees) {
+      const s = menu.semaines.find((x) => x.lundi === p.lundi);
+      if (s) s.type = "menu";
+      const dates = M.joursSemaine(p.lundi);
+      for (const j of p.jours) {
+        const date = dates[j.j];
+        const avant = menu.jours[date];
+        menu.jours[date] = { veg: j.veg, anniv: !!avant?.anniv, lignes: j.lignes.map((x, i) => {
+          const y = { t: x.t, l: [...x.l], ue: x.ue };
+          const temp = !M.estGouter(i) && x.t ? biblio.get(M.norm(x.t))?.temp : null; // mémoire Epack
+          if (temp) y.temp = temp;
+          return y;
+        }) };
+        menu.jours[date].lignes.forEach((x, i) => M.ajouterPlat(biblio, x, M.estGouter(i)));
+      }
+    }
+    for (const l of vac) { const s = menu.semaines.find((x) => x.lundi === l); if (s) s.type = "vacances"; }
+    M.masquerEnTrop(menu.semaines);
+    modifie(); dessiner();
+    toast("Menu importé : vérifiez-le, il est déjà enregistré");
   }
 
   // ---------- Epack ----------

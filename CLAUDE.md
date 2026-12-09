@@ -56,6 +56,7 @@ js/rapport.js            rapport PDF A4 paysage (5 pages) : construit une div .r
 css/rapport.css          mise en page du rapport (@page A4 landscape, couleurs papier)
 js/menus/modele.js       créateur de menus : semaines du mois, journées, labels, logos, bibliothèque de plats (pur)
 js/menus/rendu.js        page menu A4 paysage (même rendu édition / PDF / PNG) + ajustement auto de la taille du texte
+js/menus/import-excel.js import d'un menu Excel (.xlsx/.xlsm) : lecteur zip + XML maison (couleurs de fond, images ancrées)
 js/menus/epack.js        Epack : classement des plats par l'IA (OpenAI, depuis le navigateur) + fichier Excel au format matrice Epack
 js/views/menus.js        page « Menus » : édition, popups « + », appui long = échanger 2 lignes, images, logos, exports
 css/menus.css            styles du menu (couleurs explicites, pas de color-mix : html2canvas) + outils d'édition
@@ -150,6 +151,13 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus », pu
    l'export reste blanc. Exports : PDF A4 paysage (impression, `Menus_AAAA-MM`) et PNG ×3 (html2canvas). Taille du texte ajustée pour que
    tout tienne (mise en page compacte à 5 semaines). Si les règles ne sont pas publiées : écran + bouton « Copier les
    nouvelles règles » (lit `firestore.rules` servi par le site).
+   **« Importer Excel »** : lit un menu au format du classeur habituel (en-têtes « Lundi 30 | Mardi 1… » puis 6 lignes ;
+   « * » ou fond bleu sur dessert/goûter = Aide UE ; fond vert = journée végétarienne ; logos ancrés sur une case = labels,
+   reconnus par empreinte SHA-256 apprise dans la légende du bas (« FAIT MAISON », « Bio »…) ou celles du modèle ; encart
+   « VACANCES » = semaines absentes du fichier en vacances). Semaines rattachées au mois affiché par les numéros de jour
+   (sinon message avec le mois lu dans le titre). Aperçu (semaines, plats, labels, UE, végétarien, alerte si des plats seront
+   remplacés) puis import ; plats ajoutés à la bibliothèque, températures reprises de la mémoire. **Pas de SheetJS en lecture**
+   (`DecompressionStream("deflate-raw")` + `DOMParser`). Ancien format .xls refusé (message « Enregistrer sous .xlsx »).
    **La page A4 occupe toute la largeur disponible** (`ajusterZoom` : CSS `zoom` = largeur de la scène / largeur A4, max 2,2,
    recalculé par ResizeObserver quand le bandeau s'ouvre ou se ferme).
    **Epack** (traçabilité des températures) : « Éditer Epack » = mode Epack : une bulle à gauche de chaque plat (« – » si vide ;

@@ -386,3 +386,11 @@ body.mn-glisse, body.mn-glisse * { cursor: grabbing !important; user-select: non
 .mn-hist-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 3px; color: var(--muted); font-size: 12.5px; }
 .mn-hist-meta span { display: inline-flex; align-items: center; gap: 5px; }
 @media print { .mn-temp, .mn-epack-bar { display: none !important; } }
+
+/* Import Excel : résumé avant import */
+.mn-import { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 4px; }
+.mn-import-l { display: flex; justify-content: space-between; gap: 16px; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); font-size: 13.5px; }
+.mn-import-l span { color: var(--muted); }
+.mn-import-l b { text-align: right; }
+.mn-import .note { margin: 4px 2px 0; color: var(--muted); font-size: 12.5px; }
+.mn-import-alerte { margin: 6px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--warning-soft); color: var(--warning); font-size: 13px; font-weight: 600; }
