@@ -3,7 +3,8 @@
 // Un menu = un mois, document Firestore menus/{AAAA-MM} :
 //   { mois: "2026-12", titre: "Menus de décembre 2026" | "",
 //     semaines: [{ lundi: "2026-11-30", type: "menu" | "vacances" | "off" }, …],   (off = semaine retirée du menu)
-//     jours: { "2026-12-01": { veg, anniv, ferme, libre, texte, lignes: [{ t, l: ["bio", …], ue }, … 6] } },
+//     jours: { "2026-12-01": { veg, anniv, ferme, libre, texte, lignes: [{ t, l: ["bio", …], ue, temp?, doute? }, … 6] } },
+//       temp = température Epack : "chaud" | "froid" | "surgele" | "ambiant" ; doute = l'IA n'était pas sûre
 //     vacances: { "2026-12-21": { titre, decor: [{ id, x, y, w }] } } }   (clé = lundi du 1er jour du bloc)
 // Les semaines sont celles dont le jeudi tombe dans le mois (ex. décembre 2026 : du lundi 30 nov. au 31 déc.).
 import { iso, parse, ferie } from "../dates.js";
@@ -98,7 +99,10 @@ export function vacances(menu, cle) {
 export function pourEnregistrer(menu) {
   const jours = {};
   for (const [d, j] of Object.entries(menu.jours)) {
-    const lignes = j.lignes.map((x) => ({ t: (x.t || "").trim(), l: x.l || [], ue: !!x.ue }));
+    const lignes = j.lignes.map((x) => ({
+      t: (x.t || "").trim(), l: x.l || [], ue: !!x.ue,
+      ...(x.temp ? { temp: x.temp } : {}), ...(x.temp && x.doute ? { doute: true } : {}),
+    }));
     const utile = j.veg || j.anniv || j.libre || j.ferme !== undefined || lignes.some((x) => x.t || x.l.length || x.ue);
     if (utile) {
       jours[d] = { veg: !!j.veg, anniv: !!j.anniv, ...(j.ferme !== undefined ? { ferme: !!j.ferme } : {}), lignes };
@@ -115,16 +119,18 @@ export const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, 
 export function bibliotheque(menus, masques = []) {
   const b = new Map();
   const tri = [...menus].sort((x, y) => (x.mois < y.mois ? -1 : 1)); // le plus récent gagne
-  for (const m of tri) for (const j of Object.values(m.jours || {})) for (const x of j.lignes || []) ajouterPlat(b, x);
+  for (const m of tri) for (const j of Object.values(m.jours || {})) (j.lignes || []).forEach((x, i) => ajouterPlat(b, x, i === NB_LIGNES - 1));
   for (const k of masques) b.delete(k);
   return b;
 }
-export function ajouterPlat(b, x) {
+/** Ajoute / met à jour un plat. `gouter` : la température n'est pas mémorisée (les goûters sont toujours froids). */
+export function ajouterPlat(b, x, gouter = false) {
   const t = (x.t || "").trim();
   if (t.length < 2) return;
   const k = norm(t);
   const prev = b.get(k);
-  b.set(k, { t, l: [...(x.l || [])], ue: !!x.ue, n: (prev?.n || 0) + 1 });
+  const temp = (!gouter && x.temp) || prev?.temp; // mémoire des températures : la dernière connue gagne
+  b.set(k, { t, l: [...(x.l || [])], ue: !!x.ue, n: (prev?.n || 0) + 1, ...(temp ? { temp } : {}) });
 }
 /** Plats qui contiennent le texte tapé (début de mot en premier), les plus utilisés d'abord. */
 export function suggestions(b, texte, max = 7) {
@@ -137,4 +143,34 @@ export function suggestions(b, texte, max = 7) {
     if (i >= 0) res.push({ ...v, score: (i === 0 ? 2 : k[i - 1] === " " ? 1 : 0) * 1000 + v.n });
   }
   return res.sort((a, z) => z.score - a.score).slice(0, max);
+}
+
+// ---------- Epack (températures de distribution / livraison) ----------
+export const TEMPS = [
+  { k: "chaud", l: "Chaud", couleur: "#ef4444" },
+  { k: "froid", l: "Froid", couleur: "#7dd3fc" },
+  { k: "surgele", l: "Surgelé (glace…)", couleur: "#ffffff" },
+  { k: "ambiant", l: "Ambiant (règle froid)", couleur: "#9ca3af" },
+];
+/** Valeurs Epack (reprises de la macro « Générer Epack ») : min / max de chaque profil. Ambiant = règle de froid. */
+export const PROFILS = { chaud: [63, 170], froid: [0, 6], surgele: [-20, -8], ambiant: [0, 6] };
+export const estGouter = (i) => i === NB_LIGNES - 1;
+/** Température retenue pour une ligne : les goûters sont toujours froids. */
+export const tempLigne = (x, i) => (estGouter(i) ? "froid" : x.temp || null);
+
+/** Lignes exportées dans Epack : semaines « menu », hors jours sans service / journées libres, lignes remplies. */
+export function lignesEpack(menu) {
+  const out = [];
+  for (const b of blocs(menu)) {
+    if (b.type !== "menu") continue;
+    for (const date of joursSemaine(b.lundi)) {
+      const j = menu.jours[date];
+      if (!j || j.libre || estFerme(jour(menu, date), date)) continue;
+      j.lignes.forEach((x, i) => {
+        if (!(x.t || "").trim()) return;
+        out.push({ date, i, x, menu: estGouter(i) ? "Gouters" : "Menu Scolaire", plat: `${x.t.trim()}${x.ue ? "*" : ""}` });
+      });
+    }
+  }
+  return out;
 }

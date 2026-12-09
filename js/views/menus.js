@@ -4,9 +4,12 @@ import { h, icon, toast, confirmer } from "../ui.js";
 import { moisChips, blocRegles } from "./commun.js";
 import * as M from "../menus/modele.js";
 import { rendreMenu, ajusterTaille, ICONES } from "../menus/rendu.js";
+import { classerAvecIA, ErreurIA, telechargerEpack, nomFichierEpack, pointsAttente } from "../menus/epack.js";
+import { lireCleApi, lireModeleIA } from "../cle-api.js";
 
 const POUBELLE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>';
 const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+const ETINCELLES = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></svg>';
 const ico = (n) => h("span", { html: icon(n).innerHTML, style: { display: "inline-flex" } });
 
 export async function render(page, { year, store, auth, setSubtitle }) {
@@ -43,6 +46,8 @@ export async function render(page, { year, store, auth, setSubtitle }) {
   let mois0 = year === maintenant.getFullYear() ? maintenant.getMonth() : 0;
   let menu = null;
   let timer = null, enCours = false, justeGlisse = false, pop = null, sugg = null;
+  let modeEpack = false, iaEnCours = false, nbHistorique = 0;
+  const barreEpack = h("div", { class: "mn-epack-bar", hidden: true });
 
   const zoneMois = h("div", {});
   const statut = h("span", { class: "mn-statut" });
@@ -52,10 +57,13 @@ export async function render(page, { year, store, auth, setSubtitle }) {
   page.append(
     h("div", { class: "toolbar" }, zoneMois,
       h("div", { style: { display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" } }, statut,
+        h("button", { class: "btn btn-ia", onclick: () => genererEpack(), title: "L'IA propose une température pour chaque plat" },
+          h("span", { html: ETINCELLES, style: { display: "inline-flex" } }), "Générer Epack"),
+        h("button", { class: "btn btn-epack", onclick: () => basculerEpack(), title: "Vérifier ou saisir les températures à la main" }, ico("edit"), "Éditer Epack"),
         btn("Logos", "settings", ouvrirLogos),
         btn("Image PNG", "download", exporterPng),
         btn("Exporter en PDF", "print", exporterPdf, "btn primary"))),
-    barreSemaines, scene,
+    barreSemaines, barreEpack, scene,
     h("p", { class: "mn-aide" }, "Astuce : en tapant un plat déjà utilisé, l'app le propose avec ses labels. Les modifications sont enregistrées automatiquement."));
 
   const setStatut = (etat) => {
@@ -75,6 +83,7 @@ export async function render(page, { year, store, auth, setSubtitle }) {
     const cle = M.cleMois(year, mois0);
     menu = M.normaliser(tous.find((x) => x.mois === cle) || null, cle);
     await charger(Object.values(menu.vacances).flatMap((v) => v.decor.map((d) => d.id)));
+    nbHistorique = ((await store.listerEpack?.(cle).catch(() => [])) || []).length;
     dessinerMois();
     setStatut(tous.some((x) => x.mois === cle) ? "ok" : "");
     dessiner();
@@ -94,12 +103,21 @@ export async function render(page, { year, store, auth, setSubtitle }) {
       } }, `${d.getDate()} ${["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."][d.getMonth()]}`,
       h("span", { class: "etat" }, { menu: "Menu", vacances: "Vacances", off: "Retirée" }[s.type]));
     }));
-    const el = rendreMenu(menu, { edition: true, config, images });
+    page.querySelector(".btn-epack")?.classList.toggle("actif", modeEpack);
+    dessinerBarreEpack();
+    const el = rendreMenu(menu, { edition: true, epack: modeEpack, config, images });
     el.style.zoom = "";
     scene.replaceChildren(el);
     ajusterTaille(el);
+    ajusterZoom();
+  }
+  /** Le menu A4 occupe toute la largeur disponible (agrandi ou réduit), recalculé à chaque changement de largeur. */
+  function ajusterZoom() {
+    const el = scene.querySelector(".mn-page");
+    if (!el) return;
+    const base = el.getBoundingClientRect().width / (Number(el.style.zoom) || 1); // largeur A4 sans zoom // largeur A4 sans zoom
     const dispo = scene.clientWidth - 36;
-    if (dispo > 0 && dispo < el.offsetWidth) el.style.zoom = String(dispo / el.offsetWidth);
+    if (dispo > 0 && base > 0) el.style.zoom = String(Math.min(2.2, dispo / base));
   }
   const pageEl = () => scene.querySelector(".mn-page");
   const zoom = () => Number(pageEl()?.style.zoom) || 1;
@@ -159,12 +177,13 @@ export async function render(page, { year, store, auth, setSubtitle }) {
       fermerSugg();
       const texte = (s ? s.t : input.value).replace(/\s+/g, " ").trim();
       const avant = JSON.stringify(x);
+      if (M.norm(texte) !== M.norm(x.t || "")) { delete x.temp; delete x.doute; }
       x.t = texte;
       const connu = s || (x.l.length === 0 && !x.ue ? biblio.get(M.norm(texte)) : null);
       reprendrePlat(texte);
-      if (connu && texte) { x.l = [...connu.l]; x.ue = connu.ue; }
+      if (connu && texte) { x.l = [...connu.l]; x.ue = connu.ue; if (connu.temp && !x.temp && !M.estGouter(i)) x.temp = connu.temp; }
       if (!texte) { x.l = []; x.ue = false; }
-      M.ajouterPlat(biblio, x);
+      M.ajouterPlat(biblio, x, M.estGouter(i));
       if (JSON.stringify(x) !== avant) modifie();
       dessiner();
       if (suivant && i < M.NB_LIGNES - 1) {
@@ -229,13 +248,13 @@ export async function render(page, { year, store, auth, setSubtitle }) {
       p.replaceChildren(h("h4", {}, `${M.LIGNES[i]} — labels`),
         ...M.LABELS.map((lb) => option(h("img", { src: lb.src, alt: "" }), lb.l, x.l.includes(lb.k), () => {
           x.l = x.l.includes(lb.k) ? x.l.filter((k) => k !== lb.k) : [...x.l, lb.k];
-          M.ajouterPlat(biblio, x); modifie(); dessiner(); remplir(p);
+          M.ajouterPlat(biblio, x, M.estGouter(i)); modifie(); dessiner(); remplir(p);
         })),
         h("div", { class: "sep" }),
-        option(h("b", { style: { color: "#1d4ed8" } }, "*"), "Aide UE (ligne en bleu)", x.ue, () => { x.ue = !x.ue; M.ajouterPlat(biblio, x); modifie(); dessiner(); remplir(p); }),
+        option(h("b", { style: { color: "#1d4ed8" } }, "*"), "Aide UE (ligne en bleu)", x.ue, () => { x.ue = !x.ue; M.ajouterPlat(biblio, x, M.estGouter(i)); modifie(); dessiner(); remplir(p); }),
         h("div", { class: "sep" }),
         option(h("span", { html: icon("alert").innerHTML, style: { color: "var(--danger)" } }), "Vider la ligne", false, () => {
-          Object.assign(x, M.ligneVide()); modifie(); dessiner(); fermerPop();
+          Object.assign(x, M.ligneVide()); delete x.temp; delete x.doute; modifie(); dessiner(); fermerPop();
         }, "danger"));
     };
     ouvrirPop(btn, remplir);
@@ -281,6 +300,8 @@ export async function render(page, { year, store, auth, setSubtitle }) {
     const act = el.dataset.act;
     if (act === "ligne") editerLigne(el);
     else if (act === "labels") { e.stopPropagation(); popLabels(el); }
+    else if (act === "temp") { e.stopPropagation(); popTemp(el); }
+    else if (act === "temp") { e.stopPropagation(); popTemp(el); }
     else if (act === "jour") { e.stopPropagation(); popJour(el); }
     else if (act === "libre") { const j = M.jour(menu, el.dataset.date); editerTexte(el, j.texte || "", (t) => { j.texte = t; }, 120); }
     else if (act === "titre") editerTexte(el, menu.titre || M.titreDefaut(menu.mois), (v) => { menu.titre = v === M.titreDefaut(menu.mois) ? "" : v; });
@@ -288,17 +309,11 @@ export async function render(page, { year, store, auth, setSubtitle }) {
     else if (act === "vac-ajout") ouvrirGalerie(el.dataset.cle);
     else if (act === "decor-suppr") { M.vacances(menu, el.dataset.cle).decor.splice(Number(el.dataset.decor), 1); modifie(); dessiner(); }
   });
-  const fermerSurClic = (e) => { if (pop && !pop.contains(e.target) && !e.target.closest("[data-act=labels],[data-act=jour]")) fermerPop(); };
+  const fermerSurClic = (e) => { if (pop && !pop.contains(e.target) && !e.target.closest("[data-act=labels],[data-act=jour],[data-act=temp]")) fermerPop(); };
   const surTouche = (e) => { if (e.key === "Escape") fermerPop(); };
   document.addEventListener("mousedown", fermerSurClic);
   document.addEventListener("keydown", surTouche);
-  let largeur = 0, attente = null;
-  const observateur = new ResizeObserver(() => {
-    const l = scene.clientWidth;
-    if (!menu || Math.abs(l - largeur) < 4) return;
-    largeur = l;
-    clearTimeout(attente); attente = setTimeout(() => { if (!scene.querySelector(".mn-edition")) dessiner(); }, 120);
-  });
+  const observateur = new ResizeObserver(() => ajusterZoom());
   observateur.observe(scene);
 
   // ---------- Appui long : déplacer une ligne (échange avec la ligne visée) ----------
@@ -473,6 +488,161 @@ export async function render(page, { year, store, auth, setSubtitle }) {
     remplir();
     modal("Logos de la mise en page", "En-tête : la mairie à gauche, les labels à droite. Bandeau du bas : les partenaires. Valable pour tous les menus.",
       h("div", {}, input, liste), () => [h("button", { class: "btn", onclick: () => input.click() }, ico("upload"), "Importer un logo")]);
+  }
+
+  // ---------- Epack ----------
+  const pastille = (k) => h("span", { class: `mn-temp t-${k} legende` });
+
+  function basculerEpack(force) {
+    modeEpack = force ?? !modeEpack;
+    fermerPop();
+    dessiner();
+  }
+
+  function compterEpack() {
+    const lignes = M.lignesEpack(menu);
+    const c = { total: lignes.length, sans: 0, doute: 0, chaud: 0, froid: 0, surgele: 0, ambiant: 0 };
+    for (const l of lignes) {
+      const t = M.tempLigne(l.x, l.i);
+      if (!t) c.sans++; else c[t]++;
+      if (l.x.doute && !M.estGouter(l.i)) c.doute++;
+    }
+    return c;
+  }
+
+  function dessinerBarreEpack() {
+    barreEpack.hidden = !modeEpack;
+    if (!modeEpack) return;
+    const c = compterEpack();
+    barreEpack.replaceChildren(
+      h("div", { class: "mn-epack-titre" }, h("b", {}, "Mode Epack"),
+        iaEnCours ? h("span", { class: "mn-epack-ia" }, pointsAttente(), "L'IA classe les plats")
+          : h("span", { class: "note" }, `${c.total} lignes · ${c.sans ? `${c.sans} sans température` : "toutes renseignées"}${c.doute ? ` · ${c.doute} à vérifier (?)` : ""}`)),
+      h("div", { class: "mn-epack-legende" }, ...M.TEMPS.map((t) => h("span", {}, pastille(t.k), t.l, c[t.k] ? h("b", {}, ` ${c[t.k]}`) : null))),
+      h("div", { class: "mn-epack-actions" },
+        h("button", { class: "btn sm", onclick: ouvrirHistoriqueEpack }, ico("calendar"), `Historique${nbHistorique ? ` (${nbHistorique})` : ""}`),
+        h("button", { class: "btn sm primary", disabled: iaEnCours || !c.total, onclick: telechargerFichierEpack }, ico("download"), "Télécharger le fichier Epack"),
+        h("button", { class: "btn sm", onclick: () => basculerEpack(false), title: "Quitter le mode Epack" }, "Terminer")));
+  }
+
+  function popTemp(btn) {
+    const date = btn.dataset.date, i = Number(btn.dataset.i);
+    const x = M.jour(menu, date).lignes[i];
+    ouvrirPop(btn, (p) => {
+      p.replaceChildren(h("h4", {}, x.t),
+        ...M.TEMPS.map((t) => option(pastille(t.k), t.l, x.temp === t.k, () => {
+          x.temp = t.k; delete x.doute;
+          M.ajouterPlat(biblio, x); modifie(); dessiner(); fermerPop();
+        })),
+        h("div", { class: "sep" }),
+        option(h("span", { class: "mn-temp t-aucune legende" }, "–"), "Effacer la température", false, () => {
+          delete x.temp; delete x.doute; modifie(); dessiner(); fermerPop();
+        }));
+    });
+  }
+
+  /** La mémoire des plats déjà classés, puis l'IA, remplissent les températures manquantes. */
+  async function genererEpack() {
+    if (iaEnCours) return;
+    fermerPop();
+    if (!M.lignesEpack(menu).length) { toast("Ce menu n'a encore aucun plat à exporter.", "error"); return; }
+    const lignes = M.lignesEpack(menu).filter((l) => !M.estGouter(l.i)); // goûters : toujours froid, sans IA
+    let memoire = 0;
+    const inconnus = new Map(); // clé normalisée → { t, rang, lignes }
+    for (const l of lignes) {
+      if (l.x.temp) continue; // déjà renseigné (à la main ou avant) : on garde
+      const k = M.norm(l.x.t);
+      const connu = biblio.get(k)?.temp;
+      if (connu) { l.x.temp = connu; delete l.x.doute; memoire++; continue; }
+      if (!inconnus.has(k)) inconnus.set(k, { t: l.x.t.trim(), rang: M.LIGNES[l.i].toLowerCase(), lignes: [] });
+      inconnus.get(k).lignes.push(l);
+    }
+    modeEpack = true;
+    let ia = 0, doutes = 0, erreur = false;
+    if (inconnus.size) {
+      const cle = lireCleApi(auth?.currentUid?.());
+      if (!cle) {
+        if (memoire) modifie();
+        dessiner();
+        toast(`${memoire ? `${memoire} plat(s) repris de la mémoire. ` : ""}Pour les ${inconnus.size} autre(s) : ajoutez votre clé OpenAI dans Paramètres › Clé API, ou choisissez les températures à la main (bulles).`, "error");
+        return;
+      }
+      iaEnCours = true; dessiner();
+      const liste = [...inconnus.values()];
+      try {
+        const res = await classerAvecIA(liste.map((p, n) => ({ i: n, t: p.t, rang: p.rang })), { cle, modele: lireModeleIA() });
+        liste.forEach((p, n) => {
+          const r = res.get(n);
+          if (!r) return;
+          for (const l of p.lignes) {
+            l.x.temp = r.temperature;
+            if (r.doute) l.x.doute = true; else delete l.x.doute;
+            M.ajouterPlat(biblio, l.x);
+          }
+          ia += p.lignes.length;
+          if (r.doute) doutes += p.lignes.length;
+        });
+      } catch (e) {
+        console.error(e);
+        erreur = true;
+        toast(e instanceof ErreurIA ? e.message : "L'IA n'a pas pu classer les plats. Vous pouvez choisir les températures à la main.", "error");
+      }
+      iaEnCours = false;
+    }
+    if (memoire || ia) modifie();
+    dessiner();
+    if (erreur && !memoire && !ia) return;
+    const restant = compterEpack().sans;
+    const parts = [memoire ? `${memoire} par la mémoire` : "", ia ? `${ia} par l'IA` : "", doutes ? `${doutes} à vérifier (?)` : "", restant ? `${restant} à compléter` : ""].filter(Boolean);
+    toast(parts.length ? `Températures : ${parts.join(" · ")}` : "Toutes les températures étaient déjà renseignées");
+  }
+
+  async function telechargerFichierEpack() {
+    const lignes = M.lignesEpack(menu);
+    const sans = lignes.filter((l) => !M.tempLigne(l.x, l.i)).length;
+    if (sans && !(await confirmer("Températures manquantes", `${sans} ligne(s) sans température seront exportées en froid. Continuer ?`, { ok: "Télécharger" }))) return;
+    const rows = lignes.map((l) => ({ date: l.date, menu: l.menu, plat: l.plat, temp: M.tempLigne(l.x, l.i) || "froid" }));
+    try {
+      await flush();
+      await telechargerEpack(rows, nomFichierEpack(menu.mois));
+    } catch (e) { console.error(e); toast("Impossible de créer le fichier Epack", "error"); return; }
+    const d = new Date(), p2 = (n) => String(n).padStart(2, "0");
+    const id = `${menu.mois}_${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
+    try {
+      await store.creerEpack(id, { mois: menu.mois, date: d.toISOString(), nb: rows.length,
+        lignes: rows.map((r) => ({ d: r.date, m: r.menu === "Gouters" ? "G" : "S", p: r.plat, t: r.temp })) });
+      nbHistorique++; dessinerBarreEpack();
+      toast("Fichier Epack téléchargé et ajouté à l'historique");
+    } catch (e) {
+      console.error(e);
+      toast(e?.code === "permission-denied" ? "Fichier téléchargé, mais l'historique est refusé : recollez les règles Firebase (Paramètres)." : "Fichier téléchargé, mais l'historique n'a pas pu être enregistré.", "error");
+    }
+  }
+
+  function ouvrirHistoriqueEpack() {
+    const liste = h("div", { class: "mn-hist" }, h("div", { class: "spinner" }));
+    const fmtD = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    const versRows = (it) => it.lignes.map((l) => ({ date: l.d, menu: l.m === "G" ? "Gouters" : "Menu Scolaire", plat: l.p, temp: l.t }));
+    const remplir = async () => {
+      let items;
+      try { items = await store.listerEpack(menu.mois); }
+      catch (e) { liste.replaceChildren(h("p", { class: "note" }, e?.code === "permission-denied" ? "Accès refusé : recollez les règles Firebase (Paramètres)." : "Historique indisponible.")); return; }
+      nbHistorique = items.length; dessinerBarreEpack();
+      if (!items.length) { liste.replaceChildren(h("p", { class: "note" }, "Aucun fichier Epack téléchargé pour ce mois.")); return; }
+      liste.replaceChildren(...items.map((it) => {
+        const n = (t) => it.lignes.filter((l) => l.t === t).length;
+        return h("div", { class: "mn-hist-ligne" },
+          h("div", { class: "mn-hist-info" }, h("b", {}, fmtD.format(new Date(it.date))),
+            h("div", { class: "mn-hist-meta" }, `${it.nb} lignes`, ...M.TEMPS.map((t) => (n(t.k) ? h("span", {}, pastille(t.k), String(n(t.k))) : null)))),
+          h("button", { class: "btn sm", onclick: () => telechargerEpack(versRows(it), nomFichierEpack(it.mois)).catch(() => toast("Téléchargement impossible", "error")) }, ico("download"), "Télécharger"),
+          h("button", { class: "btn sm danger", onclick: async () => {
+            if (!(await confirmer("Supprimer cette génération ?", "Elle sera retirée de l'historique Epack.", { ok: "Supprimer", danger: true }))) return;
+            try { await store.supprimerEpack(it.id); remplir(); } catch { toast("Suppression impossible", "error"); }
+          } }, "Supprimer"));
+      }));
+    };
+    remplir();
+    modal(`Historique Epack — ${M.titreDefaut(menu.mois).replace("Menus de ", "")}`, "Chaque fichier Epack téléchargé est gardé ici avec ses températures : vous pouvez le retélécharger.", liste);
   }
 
   // ---------- Exports ----------

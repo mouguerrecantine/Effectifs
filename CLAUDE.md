@@ -56,6 +56,7 @@ js/rapport.js            rapport PDF A4 paysage (5 pages) : construit une div .r
 css/rapport.css          mise en page du rapport (@page A4 landscape, couleurs papier)
 js/menus/modele.js       créateur de menus : semaines du mois, journées, labels, logos, bibliothèque de plats (pur)
 js/menus/rendu.js        page menu A4 paysage (même rendu édition / PDF / PNG) + ajustement auto de la taille du texte
+js/menus/epack.js        Epack : classement des plats par l'IA (OpenAI, depuis le navigateur) + fichier Excel au format matrice Epack
 js/views/menus.js        page « Menus » : édition, popups « + », appui long = échanger 2 lignes, images, logos, exports
 css/menus.css            styles du menu (couleurs explicites, pas de color-mix : html2canvas) + outils d'édition
 assets/menus/            logos des labels (fait maison, bio, bio & local, poisson frais, Herriko) + mairie, Ecocert, TBE
@@ -79,8 +80,9 @@ Un document **par jour**, identifiant = date `AAAA-MM-JJ` (pas de doublon possib
 | `vacances/{date}` | `periode` (`hiver/printemps/juillet/aout/toussaint`) + `poussins, jaguars, cobra, passerelle, piqueEnfants, piqueAdultes, animateurs, personnel` |
 | `periodes/{annee}-{periode}` | `annee, periode, debut, fin` (dates d'ouverture d'une période de vacances) |
 | `sauvegardes/{id}` + `sauvegardesContenu/{id}` | fiche (`date, type, nb, taille`) + `contenu` (Bytes gzip) — voir § 8 |
-| `menus/{AAAA-MM}` | `mois, titre, semaines[{lundi, type: menu|vacances}], jours{date: {veg, anniv, ferme?, lignes[6 × {t, l[labels], ue}]}}, vacances{lundi: {titre, decor[{id, x, y, w %}]}}` |
+| `menus/{AAAA-MM}` | `mois, titre, semaines[{lundi, type: menu|vacances}], jours{date: {veg, anniv, ferme?, lignes[6 × {t, l[labels], ue, temp?, doute?}]}}, vacances{lundi: {titre, decor[{id, x, y, w %}]}}` |
 | `imagesMenus/{id}` + `imagesMenusData/{id}` | images importées (décors, logos) : fiche (`nom, type, largeur, hauteur, taille`) + `data` (Bytes WebP ≤ 1000 px, < 1 Mo) |
+| `epackHistorique/{AAAA-MM_AAAAMMJJ-HHMMSS}` | fichiers Epack téléchargés : `mois, date, nb, lignes[{d, m: S|G, p, t}]` (≤ 400, création/suppression seulement) |
 | `config/menus` | logos de la mise en page : `gauche, droite, pied` (ids `asset:…` ou `img:<id>`) + `masques` (plats retirés de la bibliothèque) |
 
 Tous les documents ont `date` (string) et `maj` (serverTimestamp). Chargement par année :
@@ -147,9 +149,23 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus », pu
    l'export reste blanc. Exports : PDF A4 paysage (impression, `Menus_AAAA-MM`) et PNG ×3 (html2canvas). Taille du texte ajustée pour que
    tout tienne (mise en page compacte à 5 semaines). Si les règles ne sont pas publiées : écran + bouton « Copier les
    nouvelles règles » (lit `firestore.rules` servi par le site).
-7. **Paramètres** — sauvegardes, import JSON, compte, règles Firebase, et **« Clé API »** : saisie par l'utilisateur,
+   **La page A4 occupe toute la largeur disponible** (`ajusterZoom` : CSS `zoom` = largeur de la scène / largeur A4, max 2,2,
+   recalculé par ResizeObserver quand le bandeau s'ouvre ou se ferme).
+   **Epack** (traçabilité des températures) : « Éditer Epack » = mode Epack : une bulle à gauche de chaque plat (« – » si vide ;
+   rouge chaud, bleu clair froid, blanc surgelé, gris ambiant ; badge « ? » = l'IA doute) ; clic = choisir la température
+   (`x.temp`, efface `doute`). Goûters **toujours froid**, jamais envoyés à l'IA (bulle fixe). « Générer Epack » : 1) garde les
+   températures déjà mises, 2) reprend la **mémoire** (bibliothèque de plats : `temp` du dernier plat identique), 3) envoie le
+   reste (plats uniques + rang entrée/plat/accompagnement/dessert) à **OpenAI** (`classerAvecIA`, Chat Completions,
+   `response_format` json_schema strict, modèle `gpt-4o-mini` par défaut) ; trois petits points qui sautillent pendant l'appel.
+   Exclus : semaines vacances/retirées, jours sans service, journées libres. « Télécharger le fichier Epack » →
+   `epack_<mois>_<année>.xlsx` (Feuil1 : en-têtes 2 lignes + fusions, MENU = « Menu Scolaire » / « Gouters », DLC 3, durée 7,
+   DLC livraison -1, profils chaud 63/170, froid 0/6, surgelé -20/-8, **ambiant = règle froid 0/6** ; feuille « Worksheet » :
+   stickers 2) ; « * » gardé pour l'Aide UE ; lignes sans température exportées en froid (après confirmation). Chaque
+   téléchargement est enregistré dans `epackHistorique` (« Historique » : retélécharger, supprimer).
+7. **Paramètres** — sauvegardes, import JSON, compte, règles Firebase, et **« Clé API OpenAI »** (utilisée par Epack) : saisie par l'utilisateur,
    stockée **uniquement dans le navigateur** (`localStorage` `eff.cleApi.<uid>`, `js/cle-api.js` : `lireCleApi(uid)`),
-   jamais envoyée à Firebase ni incluse dans les sauvegardes ; affichage masqué (4 derniers caractères).
+   jamais envoyée à Firebase ni incluse dans les sauvegardes ; affichage masqué (4 derniers caractères). Champ « Modèle »
+   (`eff.iaModele`, défaut `gpt-4o-mini`). L'appel IA part directement du navigateur vers `api.openai.com` (autorisé dans la CSP `connect-src`).
 
 Grille de saisie : Entrée/↓ ligne suivante, ↑, ←/→ entre colonnes ; enregistrement auto 0,7 s après la frappe ;
 icône d'état par ligne (spinner → ✓, ou ⚠ + toast) ; enregistrement forcé en quittant la page.

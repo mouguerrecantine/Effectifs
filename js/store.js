@@ -211,3 +211,17 @@ export async function chargerConfigMenus() {
 export async function enregistrerConfigMenus(cfg) {
   await setDoc(doc(db, "config", "menus"), { gauche: cfg.gauche, droite: cfg.droite, pied: cfg.pied, masques: cfg.masques || [], maj: serverTimestamp() });
 }
+
+// ---------------------------------------------------------------------------
+// Historique Epack : epackHistorique/{AAAA-MM_AAAAMMJJ-HHMMSS} = { mois, date (ISO), nb, lignes: [{ d, m, p, t }] }
+//   d = date du plat, m = "S" (Menu Scolaire) | "G" (Gouters), p = plat, t = température. Jamais modifié.
+export async function listerEpack(mois) {
+  const snap = await getDocs(query(collection(db, "epackHistorique"), where("mois", "==", mois)));
+  return snap.docs.map((d) => ({ id: d.id, ...clean(d.data()) })).sort((a, b) => (a.date < b.date ? 1 : -1));
+}
+export async function creerEpack(id, entree) {
+  await setDoc(doc(db, "epackHistorique", id), { mois: entree.mois, date: entree.date, nb: entree.nb, lignes: entree.lignes, maj: serverTimestamp() });
+}
+export async function supprimerEpack(id) {
+  await deleteDoc(doc(db, "epackHistorique", id));
+}

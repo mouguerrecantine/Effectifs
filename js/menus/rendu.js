@@ -2,7 +2,7 @@
 // En mode édition, des boutons « + » et des repères s'ajoutent (classe .edit-only, jamais imprimés).
 import { h, fmt } from "../ui.js";
 import { parse } from "../dates.js";
-import { LABELS, LIGNES, JOURS, LOGOS_INTEGRES, label, blocs, joursSemaine, jour, estFerme, vacances, titreDefaut } from "./modele.js";
+import { LABELS, LIGNES, JOURS, LOGOS_INTEGRES, TEMPS, label, blocs, joursSemaine, jour, estFerme, vacances, titreDefaut, tempLigne, estGouter } from "./modele.js";
 
 const MOIS_ABR = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 
@@ -24,7 +24,7 @@ export function srcLogo(id, images) {
  * Construit la page. opts = { edition, config, images (Map id → dataURL) }.
  * Repères pour l'édition : data-act="titre|jour|ligne|vac-titre|vac-ajout", data-date, data-i, data-cle, data-decor.
  */
-export function rendreMenu(menu, { edition = false, config, images = new Map() } = {}) {
+export function rendreMenu(menu, { edition = false, epack = false, config, images = new Map() } = {}) {
   const logos = (ids, cls) => h("div", { class: `mn-logos ${cls}` },
     (ids || []).map((id) => srcLogo(id, images)).filter(Boolean).map((src) => h("img", { src, alt: "" })));
 
@@ -36,12 +36,12 @@ export function rendreMenu(menu, { edition = false, config, images = new Map() }
       h("div", { class: "mn-titre" },
         h("h1", { "data-act": edition ? "titre" : null }, menu.titre || titreDefaut(menu.mois))),
       logos(config.droite, "droite")),
-    h("main", { class: "mn-semaines" }, liste.map((b) => (b.type === "menu" ? semaine(menu, b.lundi, edition) : blocVacances(menu, b, edition, images)))),
+    h("main", { class: "mn-semaines" }, liste.map((b) => (b.type === "menu" ? semaine(menu, b.lundi, edition, epack) : blocVacances(menu, b, edition, images)))),
     legende(config, images));
   return page;
 }
 
-function semaine(menu, lundi, edition) {
+function semaine(menu, lundi, edition, epack = false) {
   const moisCourant = Number(menu.mois.slice(5)) - 1;
   return h("section", { class: "mn-semaine" }, joursSemaine(lundi).map((date, i) => {
     const j = jour(menu, date);
@@ -60,22 +60,35 @@ function semaine(menu, lundi, edition) {
       : ferme
       ? h("div", { class: "mn-ferme" }, edition ? h("button", { class: "mn-ferme-btn edit-only", "data-act": "jour", "data-date": date }, "Réouvrir…") : null,
         h("span", {}, "Pas de service"))
-      : h("ul", { class: "mn-lignes" }, j.lignes.map((x, n) => ligne(x, n, date, edition)));
+      : h("ul", { class: "mn-lignes" }, j.lignes.map((x, n) => ligne(x, n, date, edition, epack)));
     return h("article", { class: ["mn-jour", `j${i}`, j.veg ? "veg" : "", j.anniv ? "anniv" : "", ferme ? "ferme" : "", libre ? "libre" : ""].join(" "), "data-date": date }, entete, corps);
   }));
 }
 
-function ligne(x, n, date, edition) {
+function ligne(x, n, date, edition, epack = false) {
   const gouter = n === LIGNES.length - 1;
   const vide = !x.t && !x.l.length;
   return h("li", {
     class: ["mn-ligne", gouter ? "gouter" : "", x.ue ? "ue" : "", vide ? "vide" : ""].join(" "),
     "data-act": edition ? "ligne" : null, "data-date": date, "data-i": n, "data-ph": LIGNES[n],
   },
+  epack && edition && x.t ? bulleTemp(x, n, date) : null,
   gouter && (x.t || edition) ? h("span", { class: "mn-gouter-t" }, "Goûter") : null,
   h("span", { class: "mn-txt" }, x.t, x.ue && x.t ? h("sup", {}, "*") : null),
   x.l.length ? h("span", { class: "mn-labels" }, x.l.map((k) => label(k)).filter(Boolean).map((lb) => h("img", { src: lb.src, alt: lb.l, title: lb.l }))) : null,
   edition ? h("button", { class: "mn-plus edit-only", "data-act": "labels", "data-date": date, "data-i": n, title: "Labels de la ligne", html: ICONES.plus }) : null);
+}
+
+/** Bulle de température Epack (mode Epack) : « – » si non renseignée, couleur de la température sinon, « ? » si l'IA doute. */
+function bulleTemp(x, n, date) {
+  const t = tempLigne(x, n);
+  const info = TEMPS.find((v) => v.k === t);
+  const gouter = estGouter(n);
+  return h("button", {
+    class: `mn-temp ${t ? `t-${t}` : "t-aucune"}${x.doute && !gouter ? " doute" : ""}${gouter ? " fixe" : ""}`,
+    "data-act": gouter ? null : "temp", "data-date": date, "data-i": n,
+    title: gouter ? "Goûter : toujours en froid" : info ? `${info.l}${x.doute ? " — à vérifier" : ""} (cliquer pour changer)` : "Température à choisir",
+  }, t ? "" : "–");
 }
 
 function blocVacances(menu, b, edition, images) {

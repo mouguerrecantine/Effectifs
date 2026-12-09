@@ -1,7 +1,7 @@
 // Paramètres : sauvegardes (serveur + copie locale), import des données, compte.
 import { h, icon, toast, confirmer, fmt } from "../ui.js";
 import { blocRegles } from "./commun.js";
-import { lireCleApi, enregistrerCleApi, supprimerCleApi, masquerCle } from "../cle-api.js";
+import { lireCleApi, enregistrerCleApi, supprimerCleApi, masquerCle, lireModeleIA, enregistrerModeleIA, MODELE_IA_DEFAUT } from "../cle-api.js";
 import { long } from "../dates.js";
 import {
   valider, TYPES, sauvegarderServeur, restaurer, telechargerDepuisServeur, prochaineServeur, nettoyerHistorique,
@@ -178,7 +178,7 @@ export function render(page, { store, auth, setSubtitle }) {
 /** Carte « Clé API » : saisie locale, propre à ce navigateur et à ce compte. */
 function carteCleApi(uid) {
   const etat = h("p", { class: "note", style: { margin: "10px 0 0" } });
-  const input = h("input", { class: "input", type: "password", autocomplete: "off", spellcheck: "false", placeholder: "Collez votre clé API ici" });
+  const input = h("input", { class: "input", type: "password", autocomplete: "off", spellcheck: "false", placeholder: "Collez votre clé OpenAI ici (sk-…)" });
   const oeil = h("button", { type: "button", "aria-label": "Afficher la clé", html: icon("eye").innerHTML,
     onclick: () => { const v = input.type === "password"; input.type = v ? "text" : "password"; oeil.innerHTML = icon(v ? "eyeOff" : "eye").innerHTML; } });
   const majEtat = () => {
@@ -197,10 +197,14 @@ function carteCleApi(uid) {
     input.value = ""; input.type = "password"; majEtat(); toast("Clé API enregistrée dans ce navigateur");
   } }, "Enregistrer");
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") btnOk.click(); });
+  const modele = h("input", { class: "input", style: { maxWidth: "220px" }, spellcheck: "false", value: lireModeleIA(), placeholder: MODELE_IA_DEFAUT,
+    onchange: () => { const v = modele.value.trim(); enregistrerModeleIA(v === MODELE_IA_DEFAUT ? "" : v); modele.value = lireModeleIA(); toast(`Modèle IA : ${modele.value}`); } });
   majEtat();
-  return h("div", { class: "card" }, h("div", { class: "card-head" }, h("h2", {}, "Clé API")),
-    h("p", {}, "Votre clé personnelle. Elle est enregistrée uniquement dans ce navigateur, pour ce compte : jamais envoyée à Firebase ni incluse dans les sauvegardes. Sur un autre ordinateur, il faudra la saisir à nouveau."),
+  return h("div", { class: "card" }, h("div", { class: "card-head" }, h("h2", {}, "Clé API OpenAI")),
+    h("p", {}, "Sert à « Générer Epack » (Menus) : l'IA propose la température de chaque plat. Votre clé personnelle. Elle est enregistrée uniquement dans ce navigateur, pour ce compte : jamais envoyée à Firebase ni incluse dans les sauvegardes. Sur un autre ordinateur, il faudra la saisir à nouveau."),
     h("div", { class: "pw-wrap" }, input, oeil),
     h("div", { style: { display: "flex", gap: "8px", marginTop: "10px", flexWrap: "wrap" } }, btnOk, btnSuppr),
-    etat);
+    etat,
+    h("label", { style: { display: "flex", alignItems: "center", gap: "10px", marginTop: "14px", flexWrap: "wrap" } },
+      h("span", { class: "note", style: { margin: 0 } }, `Modèle (par défaut ${MODELE_IA_DEFAUT}, le moins cher) :`), modele));
 }

@@ -13,3 +13,12 @@ export function supprimerCleApi(uid) {
 }
 /** Affichage masqué : « ••••••••abcd ». */
 export const masquerCle = (v) => (v ? `${"•".repeat(Math.min(12, Math.max(4, v.length - 4)))}${v.slice(-4)}` : "");
+
+/** Modèle OpenAI utilisé pour Epack (réglable dans Paramètres), commun à ce navigateur. */
+export const MODELE_IA_DEFAUT = "gpt-4o-mini";
+export function lireModeleIA() {
+  try { return localStorage.getItem("eff.iaModele") || MODELE_IA_DEFAUT; } catch { return MODELE_IA_DEFAUT; }
+}
+export function enregistrerModeleIA(v) {
+  try { if (v) localStorage.setItem("eff.iaModele", v); else localStorage.removeItem("eff.iaModele"); } catch { /* ignoré */ }
+}
