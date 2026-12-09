@@ -46,7 +46,8 @@ function semaine(menu, lundi, edition) {
   return h("section", { class: "mn-semaine" }, joursSemaine(lundi).map((date, i) => {
     const j = jour(menu, date);
     const d = parse(date);
-    const ferme = estFerme(j, date);
+    const libre = !!j.libre;                     // journée libre : un seul texte à la place des 6 lignes
+    const ferme = !libre && estFerme(j, date);
     const autreMois = d.getMonth() !== moisCourant;
     const entete = h("div", { class: "mn-date" },
       h("span", { class: "mn-jsem" }, JOURS[i]),
@@ -54,11 +55,13 @@ function semaine(menu, lundi, edition) {
       j.veg && !ferme ? h("span", { class: "mn-badge veg", title: "Menu végétarien", html: ICONES.feuille }) : null,
       j.anniv && !ferme ? h("span", { class: "mn-badge anniv", title: "Journée anniversaire", html: ICONES.gateau }) : null,
       edition ? h("button", { class: "mn-plus edit-only", "data-act": "jour", "data-date": date, title: "Options de la journée", html: ICONES.plus }) : null);
-    const corps = ferme
+    const corps = libre
+      ? h("div", { class: `mn-libre${j.texte ? "" : " vide"}`, "data-act": edition ? "libre" : null, "data-date": date, "data-ph": "Texte libre…" }, j.texte || "")
+      : ferme
       ? h("div", { class: "mn-ferme" }, edition ? h("button", { class: "mn-ferme-btn edit-only", "data-act": "jour", "data-date": date }, "Réouvrir…") : null,
         h("span", {}, "Pas de service"))
       : h("ul", { class: "mn-lignes" }, j.lignes.map((x, n) => ligne(x, n, date, edition)));
-    return h("article", { class: ["mn-jour", `j${i}`, j.veg ? "veg" : "", j.anniv ? "anniv" : "", ferme ? "ferme" : ""].join(" "), "data-date": date }, entete, corps);
+    return h("article", { class: ["mn-jour", `j${i}`, j.veg ? "veg" : "", j.anniv ? "anniv" : "", ferme ? "ferme" : "", libre ? "libre" : ""].join(" "), "data-date": date }, entete, corps);
   }));
 }
 

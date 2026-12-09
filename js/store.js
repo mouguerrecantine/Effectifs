@@ -209,5 +209,5 @@ export async function chargerConfigMenus() {
   return snap.exists() ? clean(snap.data()) : null;
 }
 export async function enregistrerConfigMenus(cfg) {
-  await setDoc(doc(db, "config", "menus"), { gauche: cfg.gauche, droite: cfg.droite, pied: cfg.pied, maj: serverTimestamp() });
+  await setDoc(doc(db, "config", "menus"), { gauche: cfg.gauche, droite: cfg.droite, pied: cfg.pied, masques: cfg.masques || [], maj: serverTimestamp() });
 }

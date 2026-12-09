@@ -81,7 +81,7 @@ Un document **par jour**, identifiant = date `AAAA-MM-JJ` (pas de doublon possib
 | `sauvegardes/{id}` + `sauvegardesContenu/{id}` | fiche (`date, type, nb, taille`) + `contenu` (Bytes gzip) — voir § 8 |
 | `menus/{AAAA-MM}` | `mois, titre, semaines[{lundi, type: menu|vacances}], jours{date: {veg, anniv, ferme?, lignes[6 × {t, l[labels], ue}]}}, vacances{lundi: {titre, decor[{id, x, y, w %}]}}` |
 | `imagesMenus/{id}` + `imagesMenusData/{id}` | images importées (décors, logos) : fiche (`nom, type, largeur, hauteur, taille`) + `data` (Bytes WebP ≤ 1000 px, < 1 Mo) |
-| `config/menus` | logos de la mise en page : `gauche, droite, pied` (ids `asset:…` ou `img:<id>`) |
+| `config/menus` | logos de la mise en page : `gauche, droite, pied` (ids `asset:…` ou `img:<id>`) + `masques` (plats retirés de la bibliothèque) |
 
 Tous les documents ont `date` (string) et `maj` (serverTimestamp). Chargement par année :
 `where("date", ">=", "AAAA-01-01")` + `<= "AAAA-12-31"` (index simple, pas d'index composite).
@@ -127,19 +127,26 @@ Barre latérale (Tableau de bord, Bilan annuel | Saisie : Repas & goûters, Merc
    Nom de fichier proposé : `Bilan_effectifs_AAAA` (document.title). Vérif. : `page.pdf({ preferCSSPageSize: true })`
    + contrôle qu'aucune `.r-contenu` ne déborde.
 8. **Menus** (groupe « Cuisine ») — créateur de menus scolaires, un menu par mois, historique = tous les mois enregistrés
-   (pastille sur les mois qui ont un menu). Semaines = celles dont le jeudi est dans le mois ; chacune « Menu » ou
-   « Vacances » (bouton dans la barre « Semaines ») ; vacances consécutives = un seul encart **blanc** où l'on place ses
+   (pastille sur les mois qui ont un menu). Semaines = celles dont le jeudi est dans le mois ; chacune « Menu »,
+   « Vacances » ou « Retirée » (clic dans la barre « Semaines », états impossibles sautés) ; **4 blocs au maximum**
+   (vacances consécutives = 1 bloc ; mois de 5 semaines → la dernière « Retirée » par défaut) ; vacances consécutives = un seul encart **blanc** où l'on place ses
    propres images (déplacer, poignée pour agrandir, ×) avec un titre modifiable. Journée = 6 lignes (Entrée, Plat,
    Accompagnement ×2, Dessert, Goûter). Clic sur une case = écrire (suggestions de la **bibliothèque de plats** =
-   plats déjà saisis avec leurs labels ; Entrée = ligne suivante). « + » d'une ligne : labels (logo ajouté à côté du
+   plats déjà saisis avec leurs labels ; Entrée = ligne suivante). Le champ s'ouvre **dans la case même**.
+   Petite poubelle rouge à gauche de chaque suggestion = retirer le plat de la bibliothèque (clés normalisées dans
+   `config/menus.masques`, valable sur tous les appareils ; un plat retapé volontairement y revient). « + » d'une ligne : labels (logo ajouté à côté du
    plat), « Aide UE » (ligne bleue + *), vider. « + » de la date : végétarien (journée verte), anniversaire (gâteau, un
-   dessin viendra plus tard), pas de service (auto les jours fériés). **Appui long (420 ms) sur une ligne = la déplacer ;
+   dessin viendra plus tard), pas de service (auto les jours fériés), **journée libre** (vide la journée et la remplace par un texte libre éditable :
+   `libre: true, texte`). **Appui long (420 ms) sur une ligne = la déplacer ;
    déposée sur une autre ligne (même autre jour), les deux s'échangent.** Enregistrement auto (0,8 s). En-tête : mairie
    à gauche, 2 labels à droite ; bandeau légende toujours en bas + partenaires — réglables via « Logos » (`config/menus`).
-   Exports : PDF A4 paysage (impression, `Menus_AAAA-MM`) et PNG ×3 (html2canvas). Taille du texte ajustée pour que
+   **Mode création sur fond noir** (`.mn-page.edition`, logos sur pastilles blanches, encart vacances toujours blanc) ;
+   l'export reste blanc. Exports : PDF A4 paysage (impression, `Menus_AAAA-MM`) et PNG ×3 (html2canvas). Taille du texte ajustée pour que
    tout tienne (mise en page compacte à 5 semaines). Si les règles ne sont pas publiées : écran + bouton « Copier les
    nouvelles règles » (lit `firestore.rules` servi par le site).
-7. **Paramètres** — import JSON (données initiales ou sauvegarde, validé avant écriture), téléchargement d'une sauvegarde complète, compte.
+7. **Paramètres** — sauvegardes, import JSON, compte, règles Firebase, et **« Clé API »** : saisie par l'utilisateur,
+   stockée **uniquement dans le navigateur** (`localStorage` `eff.cleApi.<uid>`, `js/cle-api.js` : `lireCleApi(uid)`),
+   jamais envoyée à Firebase ni incluse dans les sauvegardes ; affichage masqué (4 derniers caractères).
 
 Grille de saisie : Entrée/↓ ligne suivante, ↑, ←/→ entre colonnes ; enregistrement auto 0,7 s après la frappe ;
 icône d'état par ligne (spinner → ✓, ou ⚠ + toast) ; enregistrement forcé en quittant la page.

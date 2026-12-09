@@ -120,8 +120,9 @@ service cloud.firestore {
     match /config/{id} {
       allow read: if isOwner();
       allow write: if isOwner() && id == 'menus'
-        && request.resource.data.keys().hasOnly(['gauche', 'droite', 'pied', 'maj'])
+        && request.resource.data.keys().hasOnly(['gauche', 'droite', 'pied', 'masques', 'maj'])
         && request.resource.data.gauche is list && request.resource.data.droite is list && request.resource.data.pied is list
+        && (!('masques' in request.resource.data) || request.resource.data.masques is list)
         && request.resource.data.maj == request.time;
     }
 

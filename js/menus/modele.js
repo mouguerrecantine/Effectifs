@@ -2,14 +2,16 @@
 //
 // Un menu = un mois, document Firestore menus/{AAAA-MM} :
 //   { mois: "2026-12", titre: "Menus de décembre 2026" | "",
-//     semaines: [{ lundi: "2026-11-30", type: "menu" | "vacances" }, …],
-//     jours: { "2026-12-01": { veg, anniv, ferme, lignes: [{ t, l: ["bio", …], ue }, … 6] } },
+//     semaines: [{ lundi: "2026-11-30", type: "menu" | "vacances" | "off" }, …],   (off = semaine retirée du menu)
+//     jours: { "2026-12-01": { veg, anniv, ferme, libre, texte, lignes: [{ t, l: ["bio", …], ue }, … 6] } },
 //     vacances: { "2026-12-21": { titre, decor: [{ id, x, y, w }] } } }   (clé = lundi du 1er jour du bloc)
 // Les semaines sont celles dont le jeudi tombe dans le mois (ex. décembre 2026 : du lundi 30 nov. au 31 déc.).
 import { iso, parse, ferie } from "../dates.js";
 import { MOIS } from "../metier.js";
 
 export const NB_LIGNES = 6;
+/** Pas plus de 4 blocs par menu (les semaines de vacances qui se suivent comptent pour un seul bloc). */
+export const MAX_BLOCS = 4;
 export const LIGNES = ["Entrée", "Plat", "Accompagnement", "Accompagnement", "Dessert", "Goûter"];
 export const JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi"];
 
@@ -60,13 +62,13 @@ export const ligneVide = () => ({ t: "", l: [], ue: false });
 export function normaliser(doc, mois) {
   const m = doc ? structuredClone(doc) : {};
   const types = Object.fromEntries((m.semaines || []).map((s) => [s.lundi, s.type]));
-  return {
-    mois,
-    titre: m.titre || "",
-    semaines: semainesDuMois(mois).map((lundi) => ({ lundi, type: types[lundi] === "vacances" ? "vacances" : "menu" })),
-    jours: m.jours || {},
-    vacances: m.vacances || {},
-  };
+  const semaines = semainesDuMois(mois).map((lundi) => ({ lundi, type: ["vacances", "off"].includes(types[lundi]) ? types[lundi] : "menu" }));
+  // Nouveau mois de 5 semaines : la dernière est retirée par défaut (4 semaines au maximum).
+  while (blocs({ semaines }).length > MAX_BLOCS) {
+    const derniere = [...semaines].reverse().find((s) => s.type !== "off");
+    derniere.type = "off";
+  }
+  return { mois, titre: m.titre || "", semaines, jours: m.jours || {}, vacances: m.vacances || {} };
 }
 
 /** Journée (créée vide si besoin). `ferme` non défini = fermé si jour férié. */
@@ -81,6 +83,7 @@ export const estFerme = (j, date) => (j.ferme === undefined ? !!ferie(date) : j.
 export function blocs(menu) {
   const out = [];
   for (const s of menu.semaines) {
+    if (s.type === "off") continue;
     const prec = out.at(-1);
     if (s.type === "vacances" && prec?.type === "vacances") prec.lundis.push(s.lundi);
     else out.push(s.type === "vacances" ? { type: "vacances", cle: s.lundi, lundis: [s.lundi] } : { type: "menu", lundi: s.lundi });
@@ -96,19 +99,24 @@ export function pourEnregistrer(menu) {
   const jours = {};
   for (const [d, j] of Object.entries(menu.jours)) {
     const lignes = j.lignes.map((x) => ({ t: (x.t || "").trim(), l: x.l || [], ue: !!x.ue }));
-    const utile = j.veg || j.anniv || j.ferme !== undefined || lignes.some((x) => x.t || x.l.length || x.ue);
-    if (utile) jours[d] = { veg: !!j.veg, anniv: !!j.anniv, ...(j.ferme !== undefined ? { ferme: !!j.ferme } : {}), lignes };
+    const utile = j.veg || j.anniv || j.libre || j.ferme !== undefined || lignes.some((x) => x.t || x.l.length || x.ue);
+    if (utile) {
+      jours[d] = { veg: !!j.veg, anniv: !!j.anniv, ...(j.ferme !== undefined ? { ferme: !!j.ferme } : {}), lignes };
+      if (j.libre) Object.assign(jours[d], { libre: true, texte: (j.texte || "").trim() });
+    }
   }
   return { mois: menu.mois, titre: menu.titre || "", semaines: menu.semaines, jours, vacances: menu.vacances };
 }
 
 // ---------- Bibliothèque de plats (tirée des menus enregistrés) ----------
-const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim();
+export const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim();
 
-export function bibliotheque(menus) {
+/** Bibliothèque tirée des menus enregistrés, sans les plats retirés par l'utilisateur (`masques` = clés normalisées). */
+export function bibliotheque(menus, masques = []) {
   const b = new Map();
   const tri = [...menus].sort((x, y) => (x.mois < y.mois ? -1 : 1)); // le plus récent gagne
   for (const m of tri) for (const j of Object.values(m.jours || {})) for (const x of j.lignes || []) ajouterPlat(b, x);
+  for (const k of masques) b.delete(k);
   return b;
 }
 export function ajouterPlat(b, x) {

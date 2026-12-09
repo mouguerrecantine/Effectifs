@@ -5,6 +5,7 @@ import { moisChips, blocRegles } from "./commun.js";
 import * as M from "../menus/modele.js";
 import { rendreMenu, ajusterTaille, ICONES } from "../menus/rendu.js";
 
+const POUBELLE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>';
 const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
 const ico = (n) => h("span", { html: icon(n).innerHTML, style: { display: "inline-flex" } });
 
@@ -21,7 +22,12 @@ export async function render(page, { year, store, auth, setSubtitle }) {
     page.append(alerteRegles(auth?.currentUid?.()));
     return null;
   }
-  const biblio = M.bibliotheque(tous);
+  config.masques = config.masques || [];          // plats retirés de la bibliothèque (clés normalisées)
+  const biblio = M.bibliotheque(tous, config.masques);
+  const sauverConfig = () => store.enregistrerConfigMenus(config).catch((e) => {
+    console.error(e);
+    toast(e?.code === "permission-denied" ? "Refusé par Firebase : recollez les règles de sécurité (Paramètres)." : "Enregistrement impossible.", "error");
+  });
   const images = new Map(); // id → dataURL
   const charger = async (ids) => {
     await Promise.all([...new Set(ids)].filter((id) => id && !images.has(id)).map(async (id) => {
@@ -78,11 +84,15 @@ export async function render(page, { year, store, auth, setSubtitle }) {
   function dessiner() {
     barreSemaines.replaceChildren(h("span", { class: "lbl" }, "Semaines :"), ...menu.semaines.map((s) => {
       const d = new Date(`${s.lundi}T00:00:00`);
-      return h("button", { class: `mn-sem ${s.type}`, title: "Cliquer pour basculer Menu / Vacances", onclick: () => {
-        s.type = s.type === "menu" ? "vacances" : "menu";
+      return h("button", { class: `mn-sem ${s.type}`, title: "Cliquer : Menu → Vacances → Retirée (4 semaines au maximum)", onclick: () => {
+        // État suivant dans l'ordre Menu → Vacances → Retirée, en sautant ceux qui dépasseraient 4 semaines.
+        const avant = s.type, ordre = ["menu", "vacances", "off"];
+        let i = ordre.indexOf(avant);
+        do { i = (i + 1) % 3; s.type = ordre[i]; } while (s.type !== avant && M.blocs(menu).length > M.MAX_BLOCS);
+        if (s.type === avant) { toast("4 semaines au maximum : retirez d'abord une autre semaine.", "error"); return; }
         modifie(); dessiner();
       } }, `${d.getDate()} ${["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."][d.getMonth()]}`,
-      h("span", { class: "etat" }, s.type === "menu" ? "Menu" : "Vacances"));
+      h("span", { class: "etat" }, { menu: "Menu", vacances: "Vacances", off: "Retirée" }[s.type]));
     }));
     const el = rendreMenu(menu, { edition: true, config, images });
     el.style.zoom = "";
@@ -135,7 +145,9 @@ export async function render(page, { year, store, auth, setSubtitle }) {
       const r = li.getBoundingClientRect();
       sugg = h("div", { class: "mn-suggestions", style: { left: `${Math.max(8, r.left)}px`, top: `${r.bottom + 6}px` } },
         h("div", { class: "titre" }, "Bibliothèque de plats"),
-        choix.map((s, n) => h("button", { class: "mn-sugg", onmousedown: (e) => { e.preventDefault(); valider(s); } },
+        choix.map((s) => h("div", { class: "mn-sugg", onmousedown: (e) => { e.preventDefault(); if (!e.target.closest(".poubelle")) valider(s); } },
+          h("button", { class: "poubelle", title: "Retirer ce plat de la bibliothèque", tabindex: "-1", html: POUBELLE,
+            onmousedown: (e) => { e.preventDefault(); e.stopPropagation(); retirerPlat(s.t); majSugg(); input.focus(); } }),
           h("span", { class: "t" }, s.t), s.ue ? h("span", { class: "ue" }, "*") : null,
           s.l.map((k) => M.label(k)).filter(Boolean).map((lb) => h("img", { src: lb.src, alt: lb.l })))));
       document.body.append(sugg);
@@ -148,7 +160,8 @@ export async function render(page, { year, store, auth, setSubtitle }) {
       const texte = (s ? s.t : input.value).replace(/\s+/g, " ").trim();
       const avant = JSON.stringify(x);
       x.t = texte;
-      const connu = s || (x.l.length === 0 && !x.ue ? biblio.get(texte.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")) : null);
+      const connu = s || (x.l.length === 0 && !x.ue ? biblio.get(M.norm(texte)) : null);
+      reprendrePlat(texte);
       if (connu && texte) { x.l = [...connu.l]; x.ue = connu.ue; }
       if (!texte) { x.l = []; x.ue = false; }
       M.ajouterPlat(biblio, x);
@@ -171,8 +184,21 @@ export async function render(page, { year, store, auth, setSubtitle }) {
   }
   function fermerSugg() { sugg?.remove(); sugg = null; }
 
-  function editerTexte(el, valeur, appliquer) {
-    const input = h("input", { class: "mn-edition", value: valeur, maxlength: 60, style: { fontSize: "inherit", fontFamily: "inherit", color: "inherit" } });
+  /** Retire un plat des suggestions (mémorisé pour tous les appareils). */
+  function retirerPlat(t) {
+    const k = M.norm(t);
+    biblio.delete(k);
+    if (!config.masques.includes(k)) { config.masques.push(k); sauverConfig(); }
+    toast(`« ${t} » retiré de la bibliothèque`);
+  }
+  /** Un plat retiré puis retapé volontairement revient dans la bibliothèque. */
+  function reprendrePlat(t) {
+    const k = M.norm(t || "");
+    if (k && config.masques.includes(k)) { config.masques = config.masques.filter((x) => x !== k); sauverConfig(); }
+  }
+
+  function editerTexte(el, valeur, appliquer, max = 60) {
+    const input = h("input", { class: "mn-edition", value: valeur, maxlength: max, style: { fontSize: "inherit", fontFamily: "inherit", color: "inherit" } });
     el.replaceChildren(input);
     input.focus(); input.select();
     let fini = false;
@@ -226,6 +252,17 @@ export async function render(page, { year, store, auth, setSubtitle }) {
         option(h("span", { html: ICONES.gateau, style: { color: "#db2777" } }), "Journée anniversaire", j.anniv, () => { j.anniv = !j.anniv; modifie(); dessiner(); remplir(p); }),
         h("div", { class: "sep" }),
         option(h("span", { html: icon("calendar").innerHTML, style: { color: "#64748b" } }), "Pas de service (férié…)", ferme, () => { j.ferme = !ferme; modifie(); dessiner(); remplir(p); }),
+        option(h("span", { html: icon("edit").innerHTML, style: { color: "#8b5cf6" } }), "Journée libre (texte au choix)", !!j.libre, async () => {
+          if (j.libre) { j.libre = false; j.texte = ""; modifie(); dessiner(); remplir(p); return; }
+          const plein = j.lignes.some((x) => x.t || x.l.length);
+          fermerPop();
+          if (plein && !(await confirmer("Passer en journée libre ?", `Les plats du ${titre} seront effacés et remplacés par un texte libre.`, { ok: "Continuer" }))) return;
+          j.lignes = j.lignes.map(() => M.ligneVide());
+          j.libre = true; j.texte = ""; j.ferme = false;
+          modifie(); dessiner();
+          const zone = scene.querySelector(`.mn-libre[data-date="${date}"]`);
+          if (zone) editerTexte(zone, "", (t) => { j.texte = t; }, 120);
+        }),
         h("div", { class: "sep" }),
         option(h("span", { html: icon("alert").innerHTML, style: { color: "var(--danger)" } }), "Vider la journée", false, async () => {
           fermerPop();
@@ -245,6 +282,7 @@ export async function render(page, { year, store, auth, setSubtitle }) {
     if (act === "ligne") editerLigne(el);
     else if (act === "labels") { e.stopPropagation(); popLabels(el); }
     else if (act === "jour") { e.stopPropagation(); popJour(el); }
+    else if (act === "libre") { const j = M.jour(menu, el.dataset.date); editerTexte(el, j.texte || "", (t) => { j.texte = t; }, 120); }
     else if (act === "titre") editerTexte(el, menu.titre || M.titreDefaut(menu.mois), (v) => { menu.titre = v === M.titreDefaut(menu.mois) ? "" : v; });
     else if (act === "vac-titre") { const v = M.vacances(menu, el.dataset.cle); editerTexte(el, v.titre || "Bonnes vacances !", (t) => { v.titre = t; }); }
     else if (act === "vac-ajout") ouvrirGalerie(el.dataset.cle);

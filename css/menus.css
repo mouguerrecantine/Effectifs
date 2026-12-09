@@ -258,3 +258,75 @@ body.mn-glisse, body.mn-glisse * { cursor: grabbing !important; user-select: non
 .mn-page[data-semaines="5"] .mn-leg img, .mn-page[data-semaines="5"] .mn-pastille { height: 4.4mm; }
 .mn-page[data-semaines="5"] .mn-pastille { width: 4.4mm; }
 .mn-page[data-semaines="5"] .mn-leg-logos img { max-height: 10mm; }
+
+/* ---------- Journée libre (texte au choix) ---------- */
+.mn-libre {
+  flex: 1; min-height: 0; overflow: hidden; display: grid; place-items: center; padding: 2mm 2.5mm;
+  text-align: center; white-space: pre-wrap; word-break: break-word;
+  font-family: "Fredoka", "Inter", system-ui, sans-serif; font-weight: 600; font-size: calc(var(--fs) * 1.45); line-height: 1.2;
+  color: var(--texte); background: linear-gradient(160deg, var(--fond), #ffffff 75%);
+}
+.mn-jour.veg .mn-libre { color: #15803d; background: linear-gradient(160deg, #dcfce7, #f0fdf4 75%); }
+
+/* ---------- Bibliothèque : petite poubelle pour retirer un plat ---------- */
+.mn-sugg .poubelle {
+  flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 3px; margin-right: 2px;
+  border: 0; border-radius: 6px; background: transparent; color: #ef4444; cursor: pointer; opacity: .75;
+}
+.mn-sugg .poubelle svg { width: 13px; height: 13px; }
+.mn-sugg .poubelle:hover { opacity: 1; background: rgba(239, 68, 68, .16); }
+
+/* Semaine retirée du menu (4 semaines au maximum) */
+.mn-sem.off { opacity: .6; }
+.mn-sem.off .etat { background: var(--surface-2); color: var(--muted); }
+
+/* ---------- Édition directement dans la case ---------- */
+.mn-page.edition .mn-ligne.edit { flex-wrap: nowrap; padding: 0 .3mm; }
+.mn-page.edition .mn-ligne.edit::before { content: none !important; }
+.mn-page .mn-edition {
+  min-width: 0; width: 100%; height: 100%; min-height: calc(var(--fs) * 1.4); margin: 0;
+  font-size: inherit; line-height: inherit; font-weight: inherit; letter-spacing: inherit;
+  background: #0b0f1a; color: #f8fafc; box-shadow: inset 0 0 0 .4mm #818cf8; border-radius: 1.2mm;
+}
+.mn-page.edition .mn-libre .mn-edition { font-size: inherit; height: auto; padding: 1mm; }
+
+/* ---------- Mode création : menu sur fond noir (l'export reste blanc) ---------- */
+.mn-scene { background: #05070d; }
+.mn-scene .mn-page.edition { box-shadow: 0 0 0 1px #1f2a44, 0 12px 40px rgba(0, 0, 0, .6); }
+.mn-page.edition { background: #0b0f1a; color: #e2e8f0; }
+.mn-page.edition .mn-titre h1 { color: #fb7185; }
+.mn-page.edition .mn-logos img { background: #ffffff; padding: 1.2mm; border-radius: 2mm; }
+.mn-page.edition .mn-labels img, .mn-page.edition .mn-leg img { background: #ffffff; padding: .35mm; border-radius: .9mm; }
+.mn-page.edition .mn-jour { background: #131a2b; border-color: #232d45; box-shadow: none; }
+.mn-page.edition .mn-jour.j0 { --fond: #3b2418; --texte: #fdba8c; }
+.mn-page.edition .mn-jour.j1 { --fond: #3a3014; --texte: #fde68a; }
+.mn-page.edition .mn-jour.j2 { --fond: #10283a; --texte: #7dd3fc; }
+.mn-page.edition .mn-jour.j3 { --fond: #251d3d; --texte: #c4b5fd; }
+.mn-page.edition .mn-jour.j4 { --fond: #3a1a2c; --texte: #f9a8d4; }
+.mn-page.edition .mn-date .mn-plus { background: rgba(255, 255, 255, .12); }
+.mn-page.edition .mn-date .mn-plus:hover { background: rgba(255, 255, 255, .22); }
+.mn-page.edition .mn-ligne:hover { box-shadow: inset 0 0 0 .35mm #4f46e5; }
+.mn-page.edition .mn-ligne.vide::before { color: #475569; }
+.mn-page.edition .mn-ligne.ue { background: #1e3a8a; color: #dbeafe; }
+.mn-page.edition .mn-txt sup { color: #93c5fd; }
+.mn-page.edition .mn-ligne.gouter { color: #fcd34d; border-top-color: #2a3550; }
+.mn-page.edition .mn-gouter-t { background: #3a2e10; color: #fbbf24; }
+.mn-page.edition .mn-jour.veg { background: #0f2a1c; border-color: #166534; }
+.mn-page.edition .mn-jour.veg .mn-date { background: #15803d; color: #ffffff; }
+.mn-page.edition .mn-jour.veg .mn-ligne.gouter { border-top-color: #14532d; }
+.mn-page.edition .mn-jour.veg .mn-date .mn-plus { color: #ffffff; }
+.mn-page.edition .mn-jour.anniv { border-color: #9d174d; }
+.mn-page.edition .mn-ferme { background: #0f1628; color: #64748b; }
+.mn-page.edition .mn-jour.ferme .mn-date { background: #1a2236; color: #64748b; }
+.mn-page.edition .mn-ferme-btn { background: #1f2a44; color: #cbd5e1; }
+.mn-page.edition .mn-libre { cursor: text; background: linear-gradient(160deg, var(--fond), #131a2b 78%); }
+.mn-page.edition .mn-jour.veg .mn-libre { color: #86efac; background: linear-gradient(160deg, #14532d, #0f2a1c 78%); }
+.mn-page.edition .mn-libre.vide::before { content: attr(data-ph); color: #475569; font-style: italic; font-weight: 500; }
+.mn-page.edition .mn-libre:hover { box-shadow: inset 0 0 0 .4mm #4f46e5; }
+.mn-page.edition .mn-legende { background: #131a2b; border-color: #232d45; }
+.mn-page.edition .mn-leg-labels { color: #cbd5e1; }
+.mn-page.edition .mn-leg-note { color: #94a3b8; }
+.mn-page.edition .mn-leg-logos img { background: #ffffff; padding: 1mm; border-radius: 2mm; }
+.mn-page.edition .mn-pastille.ue { background: #1e3a8a; color: #dbeafe; }
+.mn-page.edition .mn-pastille.anniv { background: #3a1a2c; color: #f9a8d4; }
+/* L'encart des vacances reste blanc (images prévues pour un fond blanc). */

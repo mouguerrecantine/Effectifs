@@ -1,6 +1,7 @@
 // Paramètres : sauvegardes (serveur + copie locale), import des données, compte.
 import { h, icon, toast, confirmer, fmt } from "../ui.js";
 import { blocRegles } from "./commun.js";
+import { lireCleApi, enregistrerCleApi, supprimerCleApi, masquerCle } from "../cle-api.js";
 import { long } from "../dates.js";
 import {
   valider, TYPES, sauvegarderServeur, restaurer, telechargerDepuisServeur, prochaineServeur, nettoyerHistorique,
@@ -164,6 +165,7 @@ export function render(page, { store, auth, setSubtitle }) {
             catch (e) { toast(auth.messageErreur(e), "error"); }
           } }, "Changer le mot de passe"),
           h("button", { class: "btn danger", onclick: () => auth.logout() }, ico("logout"), "Se déconnecter"))),
+      carteCleApi(auth.currentUid?.()),
       h("div", { class: "card" }, h("div", { class: "card-head" }, h("h2", {}, "Règles de sécurité Firebase")),
         h("p", {}, "À recoller dans Firebase après une mise à jour du site qui l'indique (nouvelles fonctions, nouveau compte)."),
         blocRegles(auth.currentUid?.())),
@@ -171,4 +173,34 @@ export function render(page, { store, auth, setSubtitle }) {
         h("p", { style: { margin: 0 } }, h("span", { html: icon("shield").innerHTML, style: { display: "inline-flex", verticalAlign: "middle", marginRight: "6px", color: "var(--success)" } }),
           "Les données et les sauvegardes sont stockées dans Firebase et ne sont accessibles qu'à ce compte (règles Firestore). Le code du site est public, les données ne le sont pas.")))));
   return null;
+}
+
+/** Carte « Clé API » : saisie locale, propre à ce navigateur et à ce compte. */
+function carteCleApi(uid) {
+  const etat = h("p", { class: "note", style: { margin: "10px 0 0" } });
+  const input = h("input", { class: "input", type: "password", autocomplete: "off", spellcheck: "false", placeholder: "Collez votre clé API ici" });
+  const oeil = h("button", { type: "button", "aria-label": "Afficher la clé", html: icon("eye").innerHTML,
+    onclick: () => { const v = input.type === "password"; input.type = v ? "text" : "password"; oeil.innerHTML = icon(v ? "eyeOff" : "eye").innerHTML; } });
+  const majEtat = () => {
+    const v = lireCleApi(uid);
+    etat.replaceChildren(v ? `Une clé est enregistrée dans ce navigateur : ${masquerCle(v)}` : "Aucune clé enregistrée dans ce navigateur.");
+    btnSuppr.disabled = !v;
+  };
+  const btnSuppr = h("button", { class: "btn danger", onclick: async () => {
+    if (!(await confirmer("Supprimer la clé API ?", "Elle sera effacée de ce navigateur.", { ok: "Supprimer", danger: true }))) return;
+    supprimerCleApi(uid); input.value = ""; majEtat(); toast("Clé API supprimée de ce navigateur");
+  } }, "Supprimer");
+  const btnOk = h("button", { class: "btn primary", onclick: () => {
+    const v = input.value.trim();
+    if (v.length < 8) return toast("Clé trop courte : vérifiez ce que vous avez collé.", "error");
+    if (!enregistrerCleApi(uid, v)) return toast("Ce navigateur refuse l'enregistrement (navigation privée ?).", "error");
+    input.value = ""; input.type = "password"; majEtat(); toast("Clé API enregistrée dans ce navigateur");
+  } }, "Enregistrer");
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") btnOk.click(); });
+  majEtat();
+  return h("div", { class: "card" }, h("div", { class: "card-head" }, h("h2", {}, "Clé API")),
+    h("p", {}, "Votre clé personnelle. Elle est enregistrée uniquement dans ce navigateur, pour ce compte : jamais envoyée à Firebase ni incluse dans les sauvegardes. Sur un autre ordinateur, il faudra la saisir à nouveau."),
+    h("div", { class: "pw-wrap" }, input, oeil),
+    h("div", { style: { display: "flex", gap: "8px", marginTop: "10px", flexWrap: "wrap" } }, btnOk, btnSuppr),
+    etat);
 }
