@@ -1,4 +1,4 @@
-// Page « Menus » : créateur de menus scolaires (un menu par mois, historique conservé).
+// Pages « Menus » et « Menus vacances » : créateur de menus (un menu par mois, historique conservé).
 // Clic sur une case = écrire ; appui long sur une ligne = la déplacer (déposée sur une autre ligne, elles s'échangent).
 import { h, icon, toast, confirmer } from "../ui.js";
 import { moisChips, blocRegles } from "./commun.js";
@@ -15,21 +15,29 @@ const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 const ETINCELLES = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></svg>';
 const ico = (n) => h("span", { html: icon(n).innerHTML, style: { display: "inline-flex" } });
 
-export async function render(page, { year, store, auth, setSubtitle }) {
+export const render = (page, ctx) => monter(page, ctx, false);
+/** Page « Menus vacances » : même éditeur, menus enregistrés à part (collection menusVacances). */
+export const renderVacances = (page, ctx) => monter(page, ctx, true);
+
+async function monter(page, { year, data, store, auth, setSubtitle }, vac) {
+  const COL = vac ? "menusVacances" : "menus";
+  const NOM = vac ? "Menus_vacances" : "Menus";          // début des noms de fichiers exportés
+  const TYPE_EPACK = vac ? "vacances" : "";               // historique Epack séparé
   setSubtitle("Cliquez une case pour écrire · « + » pour les labels · appui long pour déplacer une ligne");
 
   // ---------- Chargement ----------
-  let tous, config, imagesInfo;
+  let tous, autres, config, imagesInfo;
   try {
-    const [m, c, im] = await Promise.all([store.listerMenus(), store.chargerConfigMenus(), store.listerImagesMenus()]);
-    tous = m; config = M.normaliserConfig(c); imagesInfo = im;
+    const [m, c, im, a] = await Promise.all([store.listerMenus(COL), store.chargerConfigMenus(), store.listerImagesMenus(),
+      store.listerMenus(vac ? "menus" : "menusVacances").catch(() => [])]); // l'autre page : plats et mémoires partagés
+    tous = m; config = M.normaliserConfig(c); imagesInfo = im; autres = a;
   } catch (e) {
     if (e?.code !== "permission-denied") throw e;
     page.append(alerteRegles(auth?.currentUid?.()));
     return null;
   }
   config.masques = config.masques || [];          // plats retirés de la bibliothèque (clés normalisées)
-  const biblio = M.bibliotheque(tous, config.masques);
+  const biblio = M.bibliotheque([...autres, ...tous], config.masques);
   const sauverConfig = () => store.enregistrerConfigMenus(config).catch((e) => {
     console.error(e);
     toast(e?.code === "permission-denied" ? "Refusé par Firebase : recollez les règles de sécurité (Paramètres)." : "Enregistrement impossible.", "error");
@@ -92,9 +100,9 @@ export async function render(page, { year, store, auth, setSubtitle }) {
     mois0 = m0;
     diet = null; dietOuvert = false; dietCible = "";
     const cle = M.cleMois(year, mois0);
-    menu = M.normaliser(tous.find((x) => x.mois === cle) || null, cle);
+    menu = M.normaliser(tous.find((x) => x.mois === cle) || null, cle, { vac, periodes: data?.periodes || [] });
     await charger(Object.values(menu.vacances).flatMap((v) => v.decor.map((d) => d.id)));
-    nbHistorique = ((await store.listerEpack?.(cle).catch(() => [])) || []).length;
+    nbHistorique = ((await store.listerEpack?.(cle, TYPE_EPACK).catch(() => [])) || []).length;
     dessinerMois();
     setStatut(tous.some((x) => x.mois === cle) ? "ok" : "");
     dessiner();
@@ -104,12 +112,12 @@ export async function render(page, { year, store, auth, setSubtitle }) {
   function dessiner() {
     barreSemaines.replaceChildren(h("span", { class: "lbl" }, "Semaines :"), ...menu.semaines.filter((s) => s.type !== "off").map((s) => {
       const d = new Date(`${s.lundi}T00:00:00`);
-      return h("button", { class: `mn-sem ${s.type}`, title: "Cliquer : Menu ↔ Vacances", onclick: () => {
+      return h("button", { class: `mn-sem ${s.type}`, title: vac ? "Cliquer : Menu ↔ Hors vacances" : "Cliquer : Menu ↔ Vacances", onclick: () => {
         s.type = s.type === "vacances" ? "menu" : "vacances";
         M.masquerEnTrop(menu.semaines);
         modifie(); dessiner();
       } }, `${d.getDate()} ${["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."][d.getMonth()]}`,
-      h("span", { class: "etat" }, s.type === "vacances" ? "Vacances" : "Menu"));
+      h("span", { class: "etat" }, s.type === "vacances" ? (vac ? "Hors vacances" : "Vacances") : "Menu"));
     }));
     page.querySelector(".btn-epack")?.classList.toggle("actif", modeEpack);
     dessinerDiet();
@@ -144,7 +152,7 @@ export async function render(page, { year, store, auth, setSubtitle }) {
     enCours = true; setStatut("saving");
     const doc = M.pourEnregistrer(menu);
     try {
-      await store.enregistrerMenu(doc);
+      await store.enregistrerMenu(doc, COL);
       tous = [...tous.filter((x) => x.mois !== doc.mois), doc];
       setStatut("ok"); dessinerMois();
     } catch (e) {
@@ -314,8 +322,8 @@ export async function render(page, { year, store, auth, setSubtitle }) {
     else if (act === "temp") { e.stopPropagation(); popTemp(el); }
     else if (act === "jour") { e.stopPropagation(); popJour(el); }
     else if (act === "libre") { const j = M.jour(menu, el.dataset.date); editerTexte(el, j.texte || "", (t) => { j.texte = t; }, 120); }
-    else if (act === "titre") editerTexte(el, menu.titre || M.titreDefaut(menu.mois), (v) => { menu.titre = v === M.titreDefaut(menu.mois) ? "" : v; });
-    else if (act === "vac-titre") { const v = M.vacances(menu, el.dataset.cle); editerTexte(el, v.titre || "Bonnes vacances !", (t) => { v.titre = t; }); }
+    else if (act === "titre") editerTexte(el, menu.titre || M.titreDefaut(menu.mois, vac), (v) => { menu.titre = v === M.titreDefaut(menu.mois, vac) ? "" : v; });
+    else if (act === "vac-titre") { const v = M.vacances(menu, el.dataset.cle); editerTexte(el, v.titre || M.titreEncart(vac), (t) => { v.titre = t; }); }
     else if (act === "vac-ajout") ouvrirGalerie(el.dataset.cle);
     else if (act === "decor-suppr") { M.vacances(menu, el.dataset.cle).decor.splice(Number(el.dataset.decor), 1); modifie(); dessiner(); }
   });
@@ -508,7 +516,7 @@ export async function render(page, { year, store, auth, setSubtitle }) {
     catch (e) { if (!(e instanceof ErreurImport)) console.error(e); toast(e instanceof ErreurImport ? e.message : "Fichier Excel illisible.", "error"); return; }
     const lundis = M.semainesDuMois(menu.mois);
     const { placees, vacances: vac, parOrdre } = placerSemaines(analyse, lundis);
-    const nomMois = M.titreDefaut(menu.mois).replace("Menus de ", "");
+    const nomMois = M.nomMois(menu.mois);
     if (!placees.length) {
       const lu = analyse.mois !== null ? ` Le titre du fichier parle de ${["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"][analyse.mois]} : choisissez ce mois avec les pastilles, puis réimportez.` : "";
       toast(`Les dates du fichier ne correspondent à aucune semaine de ${nomMois}.${lu}`, "error");
@@ -569,7 +577,7 @@ export async function render(page, { year, store, auth, setSubtitle }) {
   function dessinerDiet() {
     bandeauDiet.hidden = !dietOuvert;
     if (!dietOuvert) return;
-    const nomMois = M.titreDefaut(menu.mois).replace("Menus de ", "");
+    const nomMois = M.nomMois(menu.mois);
     const fermer = h("button", { class: "mn-diet-x", title: "Fermer le bandeau", onclick: () => { dietOuvert = false; dietCible = ""; dessinerDiet(); surlignerDiet(); }, html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>' });
     if (dietEnCours || !diet) {
       bandeauDiet.replaceChildren(h("div", { class: "mn-diet-tete" }, h("b", {}, `Règles diet — ${nomMois}`),
@@ -605,7 +613,7 @@ export async function render(page, { year, store, auth, setSubtitle }) {
     fermerPop();
     const lignes = D.lignesDiet(menu);
     if (!lignes.length) { toast("Ce menu n'a encore aucun plat à contrôler.", "error"); return; }
-    const memoire = D.memoireDiet([...tous.filter((x) => x.mois !== menu.mois), menu]);
+    const memoire = D.memoireDiet([...autres, ...tous.filter((x) => x.mois !== menu.mois), menu]);
     const aEnvoyer = [];
     let parMemoire = 0, change = false;
     for (const l of lignes) {
@@ -761,7 +769,7 @@ export async function render(page, { year, store, auth, setSubtitle }) {
     const d = new Date(), p2 = (n) => String(n).padStart(2, "0");
     const id = `${menu.mois}_${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
     try {
-      await store.creerEpack(id, { mois: menu.mois, date: d.toISOString(), nb: rows.length,
+      await store.creerEpack(id, { mois: menu.mois, date: d.toISOString(), nb: rows.length, type: TYPE_EPACK,
         lignes: rows.map((r) => ({ d: r.date, m: r.menu === "Gouters" ? "G" : "S", p: r.plat, t: r.temp })) });
       nbHistorique++; dessinerBarreEpack();
       toast("Fichier Epack téléchargé et ajouté à l'historique");
@@ -777,7 +785,7 @@ export async function render(page, { year, store, auth, setSubtitle }) {
     const versRows = (it) => it.lignes.map((l) => ({ date: l.d, menu: l.m === "G" ? "Gouters" : "Menu Scolaire", plat: l.p, temp: l.t }));
     const remplir = async () => {
       let items;
-      try { items = await store.listerEpack(menu.mois); }
+      try { items = await store.listerEpack(menu.mois, TYPE_EPACK); }
       catch (e) { liste.replaceChildren(h("p", { class: "note" }, e?.code === "permission-denied" ? "Accès refusé : recollez les règles Firebase (Paramètres)." : "Historique indisponible.")); return; }
       nbHistorique = items.length; dessinerBarreEpack();
       if (!items.length) { liste.replaceChildren(h("p", { class: "note" }, "Aucun fichier Epack téléchargé pour ce mois.")); return; }
@@ -794,7 +802,7 @@ export async function render(page, { year, store, auth, setSubtitle }) {
       }));
     };
     remplir();
-    modal(`Historique Epack — ${M.titreDefaut(menu.mois).replace("Menus de ", "")}`, "Chaque fichier Epack téléchargé est gardé ici avec ses températures : vous pouvez le retélécharger.", liste);
+    modal(`Historique Epack — ${M.nomMois(menu.mois)}`, "Chaque fichier Epack téléchargé est gardé ici avec ses températures : vous pouvez le retélécharger.", liste);
   }
 
   // ---------- Exports ----------
@@ -813,7 +821,7 @@ export async function render(page, { year, store, auth, setSubtitle }) {
     try {
       const boite = await rendreExport();
       const titre = document.title;
-      document.title = `Menus_${menu.mois}`;
+      document.title = `${NOM}_${menu.mois}`;
       document.body.classList.add("impression-rapport");
       window.addEventListener("afterprint", () => { document.body.classList.remove("impression-rapport"); boite.remove(); document.title = titre; }, { once: true });
       window.print();
@@ -824,7 +832,7 @@ export async function render(page, { year, store, auth, setSubtitle }) {
     try {
       toast("Préparation du fichier pour Canva…");
       boite = await rendreExport();
-      await exporterCanva(boite.firstChild, `Menus_${menu.mois}.pptx`);
+      await exporterCanva(boite.firstChild, `${NOM}_${menu.mois}.pptx`);
       toast("Fichier téléchargé : dans Canva, « Créer un design » › « Importer un fichier », puis choisissez ce fichier .pptx");
     } catch (e) { console.error(e); toast("Impossible de créer le fichier pour Canva", "error"); }
     boite?.remove();
@@ -839,7 +847,7 @@ export async function render(page, { year, store, auth, setSubtitle }) {
       const canvas = await window.html2canvas(el, { scale: 3, backgroundColor: "#ffffff", logging: false, width: el.offsetWidth, height: el.offsetHeight, windowWidth: el.offsetWidth });
       const blob = await new Promise((ok) => canvas.toBlob(ok, "image/png"));
       const url = URL.createObjectURL(blob);
-      const a = h("a", { href: url, download: `Menus_${menu.mois}.png` });
+      const a = h("a", { href: url, download: `${NOM}_${menu.mois}.png` });
       document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
       toast("Image téléchargée");

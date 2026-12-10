@@ -49,7 +49,11 @@ export function normaliserConfig(c) {
 }
 
 export const cleMois = (annee, mois0) => `${annee}-${String(mois0 + 1).padStart(2, "0")}`;
-export const titreDefaut = (mois) => `Menus de ${MOIS[Number(mois.slice(5)) - 1].toLowerCase()} ${mois.slice(0, 4)}`;
+export const nomMois = (mois) => `${MOIS[Number(mois.slice(5)) - 1].toLowerCase()} ${mois.slice(0, 4)}`;
+/** Titre par défaut ; `vac` = page « Menus vacances ». */
+export const titreDefaut = (mois, vac = false) => `Menus ${vac ? "des vacances " : ""}de ${nomMois(mois)}`;
+/** Titre par défaut de l'encart des semaines sans menu (« Vacances » sur les menus scolaires, « Hors vacances » sinon). */
+export const titreEncart = (vac) => (vac ? "Hors vacances" : "Bonnes vacances !");
 
 const plus = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
 
@@ -71,13 +75,22 @@ export const joursSemaine = (lundi) => [0, 1, 2, 3, 4].map((n) => plus(lundi, n)
 
 export const ligneVide = () => ({ t: "", l: [], ue: false });
 
-/** Menu complet et cohérent avec le calendrier (garde ce qui est déjà saisi). */
-export function normaliser(doc, mois) {
+/**
+ * Menu complet et cohérent avec le calendrier (garde ce qui est déjà saisi).
+ * `vac` = menu des vacances (non enregistré : sert au titre par défaut). `periodes` = périodes de vacances connues
+ * ({debut, fin}) : pour un nouveau menu des vacances, les semaines hors de ces périodes sont mises « hors vacances ».
+ */
+export function normaliser(doc, mois, { vac = false, periodes = [] } = {}) {
   const m = doc ? structuredClone(doc) : {};
-  const types = Object.fromEntries((m.semaines || []).map((s) => [s.lundi, s.type]));
+  let types = Object.fromEntries((m.semaines || []).map((s) => [s.lundi, s.type]));
+  if (!doc && vac) {
+    const lundis = semainesDuMois(mois);
+    const dedans = (l) => periodes.some((p) => p.debut && p.fin && l <= p.fin && plus(l, 4) >= p.debut);
+    if (lundis.some(dedans)) types = Object.fromEntries(lundis.map((l) => [l, dedans(l) ? "menu" : "vacances"]));
+  }
   const semaines = semainesDuMois(mois).map((lundi) => ({ lundi, type: types[lundi] === "vacances" ? "vacances" : "menu" }));
   masquerEnTrop(semaines);
-  return { mois, titre: m.titre || "", semaines, jours: m.jours || {}, vacances: m.vacances || {} };
+  return { mois, titre: m.titre || "", semaines, jours: m.jours || {}, vacances: m.vacances || {}, ...(vac ? { vac: true } : {}) };
 }
 
 /**

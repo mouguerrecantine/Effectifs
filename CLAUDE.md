@@ -86,8 +86,9 @@ Un document **par jour**, identifiant = date `AAAA-MM-JJ` (pas de doublon possib
 | `periodes/{annee}-{periode}` | `annee, periode, debut, fin` (dates d'ouverture d'une période de vacances) |
 | `sauvegardes/{id}` + `sauvegardesContenu/{id}` | fiche (`date, type, nb, taille`) + `contenu` (Bytes gzip) — voir § 8 |
 | `menus/{AAAA-MM}` | `mois, titre, semaines[{lundi, type: menu|vacances}], jours{date: {veg, anniv, ferme?, lignes[6 × {t, l[labels], ue, temp?, doute?, diet?[tags], dietT?}]}}, vacances{lundi: {titre, decor[{id, x, y, w %}]}}` |
+| `menusVacances/{AAAA-MM}` | menus des vacances : même format que `menus` |
 | `imagesMenus/{id}` + `imagesMenusData/{id}` | images importées (décors, logos) : fiche (`nom, type, largeur, hauteur, taille`) + `data` (Bytes WebP ≤ 1000 px, < 1 Mo) |
-| `epackHistorique/{AAAA-MM_AAAAMMJJ-HHMMSS}` | fichiers Epack téléchargés : `mois, date, nb, lignes[{d, m: S|G, p, t}]` (≤ 400, création/suppression seulement) |
+| `epackHistorique/{AAAA-MM_AAAAMMJJ-HHMMSS}` | fichiers Epack téléchargés : `mois, date, nb, lignes[{d, m: S|G, p, t}], type?: "vacances"` (≤ 400, création/suppression seulement) |
 | `config/menus` | logos de la mise en page : `gauche, droite, pied` (ids `asset:…` ou `img:<id>`) + `masques` (plats retirés de la bibliothèque) |
 
 Tous les documents ont `date` (string) et `maj` (serverTimestamp). Chargement par année :
@@ -113,9 +114,9 @@ Volume ≈ 450 docs/an → largement dans le quota gratuit.
 
 ## 6. Interface
 
-Barre latérale (Tableau de bord, Bilan annuel | Saisie : Repas & goûters, Mercredis, Vacances | Paramètres, Déconnexion)
+Barre latérale (Tableau de bord, Bilan annuel | Saisie : Repas & goûters, Mercredis, Vacances | Cuisine : Menus, Menus vacances | Paramètres, Déconnexion)
 **Rétractable** : bouton flèche rond (bord du panneau, à mi-hauteur) — clic ou glisser à gauche/droite ; replié, une bande
-de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus », puis revient au choix de l'utilisateur ailleurs
+de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et « Menus vacances », puis revient au choix de l'utilisateur ailleurs
 (`eff.sidebar.ferme`, classe `body.sb-ferme`). Les Menus se redessinent via ResizeObserver.
 + barre haute (titre, sous-titre, sélecteur d'année ‹ 2026 ›, mémorisé dans localStorage).
 
@@ -201,6 +202,13 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus », pu
    végétarienne avec viande/poisson = alerte, journée sans viande ni poisson non marquée = info. Bandeau en haut du menu
    (fermable) : alertes rouges, « ✓ N règles respectées » repliable, clic sur une règle = plats concernés surlignés ;
    menu modifié depuis le contrôle (`signatureDiet`) → avertissement + « Recontrôler » (seules les lignes changées partent à l'IA).
+9. **Menus vacances** (route `#/menus-vacances`, `renderVacances` de `views/menus.js`) — **exactement le même éditeur** que
+   Menus (Epack, diet, import, exports…), menus enregistrés à part dans `menusVacances/{AAAA-MM}` (même format).
+   Différences : titre par défaut « Menus des vacances de <mois> », semaines « Menu » ↔ « **Hors vacances** » (encart titré
+   « Hors vacances »), et pour un **nouveau** mois les semaines hors des périodes de vacances saisies (`periodes` de l'année)
+   sont mises « Hors vacances » d'office (aucune période connue dans le mois = toutes « Menu »). Bibliothèque de plats et
+   mémoires (températures, étiquettes diet) **communes** aux deux pages ; logos et images communs. Historique Epack séparé
+   (`type: "vacances"` dans `epackHistorique`). Fichiers exportés : `Menus_vacances_AAAA-MM` (.pdf/.png/.pptx).
 7. **Paramètres** — sauvegardes, import JSON, compte, règles Firebase, et **« Clé API Gemini »** (utilisée par Epack) : saisie par l'utilisateur,
    stockée **uniquement dans le navigateur** (`localStorage` `eff.cleApi.<uid>`, `js/cle-api.js` : `lireCleApi(uid)`),
    jamais envoyée à Firebase ni incluse dans les sauvegardes ; affichage masqué (4 derniers caractères). Pas de choix de
@@ -243,7 +251,7 @@ icône d'état par ligne (spinner → ✓, ou ⚠ + toast) ; enregistrement forc
   sauvegarde, jours en trop supprimés ; une sauvegarde « avant-restauration » est faite juste avant).
 - Copie locale (fichier JSON) : bouton + option mensuelle **désactivée par défaut** (`eff.sauvegarde.auto.v2`, ordinateur).
 - Pas de code serveur (forfait Spark) : la sauvegarde mensuelle se déclenche à l'ouverture du site.
-- Les sauvegardes incluent les **menus** (`menus` dans le JSON, restaurés aussi) ; pas les images importées.
+- Les sauvegardes incluent les **menus** (`menus` et `menusVacances` dans le JSON, restaurés aussi) ; pas les images importées.
   Firebase Storage n'est pas utilisé (payant sur les nouveaux projets) : images compressées dans Firestore.
 
 ## 9. Reprise des données Excel

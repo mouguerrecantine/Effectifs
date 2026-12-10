@@ -2,7 +2,7 @@
 // En mode édition, des boutons « + » et des repères s'ajoutent (classe .edit-only, jamais imprimés).
 import { h, fmt } from "../ui.js";
 import { parse } from "../dates.js";
-import { LABELS, LIGNES, JOURS, LOGOS_INTEGRES, TEMPS, label, blocs, joursSemaine, jour, estFerme, vacances, titreDefaut, tempLigne, estGouter } from "./modele.js";
+import { LABELS, LIGNES, JOURS, LOGOS_INTEGRES, TEMPS, label, blocs, joursSemaine, jour, estFerme, vacances, titreDefaut, titreEncart, tempLigne, estGouter } from "./modele.js";
 
 const MOIS_ABR = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 
@@ -34,7 +34,7 @@ export function rendreMenu(menu, { edition = false, epack = false, config, image
     h("header", { class: "mn-entete" },
       logos(config.gauche, "gauche"),
       h("div", { class: "mn-titre" },
-        h("h1", { "data-act": edition ? "titre" : null }, menu.titre || titreDefaut(menu.mois))),
+        h("h1", { "data-act": edition ? "titre" : null }, menu.titre || titreDefaut(menu.mois, menu.vac))),
       logos(config.droite, "droite")),
     h("main", { class: "mn-semaines" }, liste.map((b) => (b.type === "menu" ? semaine(menu, b.lundi, edition, epack) : blocVacances(menu, b, edition, images)))),
     legende(config, images));
@@ -98,7 +98,7 @@ function bulleTemp(x, n, date) {
 function blocVacances(menu, b, edition, images) {
   const v = vacances(menu, b.cle);
   const encart = h("div", { class: "mn-encart", "data-cle": b.cle },
-    h("h2", { class: "mn-vac-titre", "data-act": edition ? "vac-titre" : null, "data-cle": b.cle }, v.titre || "Bonnes vacances !"),
+    h("h2", { class: "mn-vac-titre", "data-act": edition ? "vac-titre" : null, "data-cle": b.cle }, v.titre || titreEncart(menu.vac)),
     v.decor.map((d, i) => {
       const src = images.get(d.id);
       if (!src) return null;

@@ -15,6 +15,7 @@ const ROUTES = {
   mercredis: { title: "Mercredis", icon: "mercredi", color: "--c-mercredis", view: () => import("./views/saisie-mercredis.js") },
   vacances: { title: "Vacances", icon: "vacances", color: "--c-vacances", view: () => import("./views/saisie-vacances.js") },
   menus: { title: "Menus", icon: "menu", color: "--c-gouters", view: () => import("./views/menus.js") },
+  "menus-vacances": { title: "Menus vacances", icon: "menu", color: "--c-vacances", view: () => import("./views/menus.js").then((m) => ({ render: m.renderVacances })) },
   parametres: { title: "Paramètres", icon: "settings", view: () => import("./views/parametres.js") },
 };
 
@@ -78,7 +79,7 @@ function renderShell(user) {
     h("nav", { class: "nav" },
       h("div", { class: "nav-title" }, "Vue d'ensemble"), nav("tableau-de-bord"), nav("bilan"),
       h("div", { class: "nav-title" }, "Saisie"), nav("repas"), nav("mercredis"), nav("vacances"),
-      h("div", { class: "nav-title" }, "Cuisine"), nav("menus")),
+      h("div", { class: "nav-title" }, "Cuisine"), nav("menus"), nav("menus-vacances")),
     h("div", { class: "spacer" }),
     h("div", { class: "account nav" },
       h("div", { class: "email", title: user.email }, user.email),
@@ -146,7 +147,7 @@ async function navigate() {
   const s = state.shell;
   s.sidebar.querySelectorAll("a[data-route]").forEach((a) => a.classList.toggle("active", a.dataset.route === key));
   // Menus : le panneau se replie tout seul pour laisser la place au menu ; ailleurs, on revient au choix de l'utilisateur.
-  replier(key === "menus" ? true : !!state.sbChoix);
+  replier(key.startsWith("menus") ? true : !!state.sbChoix);
   s.title.textContent = r.title;
   s.subtitle.textContent = "";
   s.yearLabel.replaceChildren(h("span", {}, state.year));

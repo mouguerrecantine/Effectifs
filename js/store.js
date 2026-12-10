@@ -71,8 +71,10 @@ export async function importAll(json, onProgress = () => {}) {
   for (const p of json.periodes || []) {
     ops.push([doc(db, "periodes", `${p.annee}-${p.periode}`), { annee: p.annee, periode: p.periode, debut: p.debut, fin: p.fin, maj: serverTimestamp() }]);
   }
-  for (const m of json.menus || []) {
-    if (/^20\d\d-[01]\d$/.test(m.mois || "")) ops.push([doc(db, "menus", m.mois), docMenu(m)]);
+  for (const col of ["menus", "menusVacances"]) {
+    for (const m of json[col] || []) {
+      if (/^20\d\d-[01]\d$/.test(m.mois || "")) ops.push([doc(db, col, m.mois), docMenu(m)]);
+    }
   }
   for (let i = 0; i < ops.length; i += 400) {
     const batch = writeBatch(db);
@@ -89,8 +91,10 @@ export async function exportAll() {
   const all = async (col) => (await getDocs(collection(db, col))).docs.map((d) => clean(d.data()))
     .sort((a, b) => ((a.date || a.debut) < (b.date || b.debut) ? -1 : 1));
   const [scolaire, mercredis, vacances, periodes] = await Promise.all(["scolaire", "mercredis", "vacances", "periodes"].map(all));
-  const menus = await listerMenus().catch(() => null); // null si les règles des menus ne sont pas encore publiées
-  return { format: "effectifs-v1", genere: new Date().toISOString(), scolaire, mercredis, vacances, periodes, ...(menus ? { menus } : {}) };
+  // null si les règles des menus ne sont pas encore publiées
+  const [menus, menusVacances] = await Promise.all(["menus", "menusVacances"].map((col) => listerMenus(col).catch(() => null)));
+  return { format: "effectifs-v1", genere: new Date().toISOString(), scolaire, mercredis, vacances, periodes,
+    ...(menus ? { menus } : {}), ...(menusVacances ? { menusVacances } : {}) };
 }
 
 export const clearCache = () => cache.clear();
@@ -138,7 +142,8 @@ export async function restaurerTout(json, onProgress = () => {}) {
   const aSupprimer = [
     ...["scolaire", "mercredis", "vacances"].flatMap((col) => actuel[col].filter((d) => !garder[col].has(d.date)).map((d) => doc(db, col, d.date))),
     ...actuel.periodes.filter((p) => !garder.periodes.has(`${p.annee}-${p.periode}`)).map((p) => doc(db, "periodes", `${p.annee}-${p.periode}`)),
-    ...(json.menus && actuel.menus ? actuel.menus.filter((m) => !json.menus.some((x) => x.mois === m.mois)).map((m) => doc(db, "menus", m.mois)) : []),
+    ...["menus", "menusVacances"].flatMap((col) => (json[col] && actuel[col]
+      ? actuel[col].filter((m) => !json[col].some((x) => x.mois === m.mois)).map((m) => doc(db, col, m.mois)) : [])),
   ];
   const n = await importAll(json, (p) => onProgress(p * 0.8));
   for (let i = 0; i < aSupprimer.length; i += 400) {
@@ -154,6 +159,7 @@ export async function restaurerTout(json, onProgress = () => {}) {
 // ---------------------------------------------------------------------------
 // Créateur de menus.
 //   menus/{AAAA-MM}           un menu par mois (voir js/menus/modele.js)
+//   menusVacances/{AAAA-MM}   menus des vacances (même format, page « Menus vacances »)
 //   imagesMenus/{id}          fiche d'une image importée (nom, type, largeur, hauteur, taille)
 //   imagesMenusData/{id}      son contenu (Bytes, compressé avant envoi, < 1 Mo)
 //   config/menus              logos de la mise en page (gauche, droite, pied)
@@ -162,15 +168,16 @@ const docMenu = (m) => ({
   mois: m.mois, titre: m.titre || "", semaines: m.semaines || [], jours: m.jours || {}, vacances: m.vacances || {}, maj: serverTimestamp(),
 });
 
-export async function chargerMenu(mois) {
-  const snap = await getDoc(doc(db, "menus", mois));
+// col = "menus" (menus scolaires) ou "menusVacances" (menus des vacances, même format).
+export async function chargerMenu(mois, col = "menus") {
+  const snap = await getDoc(doc(db, col, mois));
   return snap.exists() ? clean(snap.data()) : null;
 }
-export async function enregistrerMenu(menu) {
-  await setDoc(doc(db, "menus", menu.mois), docMenu(menu));
+export async function enregistrerMenu(menu, col = "menus") {
+  await setDoc(doc(db, col, menu.mois), docMenu(menu));
 }
-export async function listerMenus() {
-  return (await getDocs(collection(db, "menus"))).docs.map((d) => clean(d.data())).sort((a, b) => (a.mois < b.mois ? -1 : 1));
+export async function listerMenus(col = "menus") {
+  return (await getDocs(collection(db, col))).docs.map((d) => clean(d.data())).sort((a, b) => (a.mois < b.mois ? -1 : 1));
 }
 
 export async function listerImagesMenus() {
@@ -215,12 +222,15 @@ export async function enregistrerConfigMenus(cfg) {
 // ---------------------------------------------------------------------------
 // Historique Epack : epackHistorique/{AAAA-MM_AAAAMMJJ-HHMMSS} = { mois, date (ISO), nb, lignes: [{ d, m, p, t }] }
 //   d = date du plat, m = "S" (Menu Scolaire) | "G" (Gouters), p = plat, t = température. Jamais modifié.
-export async function listerEpack(mois) {
+//   type = "vacances" pour un fichier fait depuis « Menus vacances » (absent = menu scolaire).
+export async function listerEpack(mois, type = "") {
   const snap = await getDocs(query(collection(db, "epackHistorique"), where("mois", "==", mois)));
-  return snap.docs.map((d) => ({ id: d.id, ...clean(d.data()) })).sort((a, b) => (a.date < b.date ? 1 : -1));
+  return snap.docs.map((d) => ({ id: d.id, ...clean(d.data()) })).filter((x) => (x.type || "") === type)
+    .sort((a, b) => (a.date < b.date ? 1 : -1));
 }
 export async function creerEpack(id, entree) {
-  await setDoc(doc(db, "epackHistorique", id), { mois: entree.mois, date: entree.date, nb: entree.nb, lignes: entree.lignes, maj: serverTimestamp() });
+  await setDoc(doc(db, "epackHistorique", id), { mois: entree.mois, date: entree.date, nb: entree.nb, lignes: entree.lignes,
+    ...(entree.type ? { type: entree.type } : {}), maj: serverTimestamp() });
 }
 export async function supprimerEpack(id) {
   await deleteDoc(doc(db, "epackHistorique", id));

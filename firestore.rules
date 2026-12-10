@@ -100,6 +100,19 @@ service cloud.firestore {
         && request.resource.data.vacances is map
         && request.resource.data.maj == request.time;
     }
+    // Menus des vacances : même format, un document par mois (AAAA-MM).
+    match /menusVacances/{id} {
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner()
+        && id.matches('^20[0-9]{2}-[01][0-9]$')
+        && request.resource.data.keys().hasOnly(['mois', 'titre', 'semaines', 'jours', 'vacances', 'maj'])
+        && request.resource.data.mois == id
+        && request.resource.data.titre is string
+        && request.resource.data.semaines is list
+        && request.resource.data.jours is map
+        && request.resource.data.vacances is map
+        && request.resource.data.maj == request.time;
+    }
     // Images importées (décorations, logos) : fiche + contenu (< 1 Mo).
     match /imagesMenus/{id} {
       allow read, delete: if isOwner();
@@ -121,7 +134,8 @@ service cloud.firestore {
       allow read, delete: if isOwner();
       allow create: if isOwner()
         && id.matches('^20[0-9]{2}-[01][0-9]_[0-9]{8}-[0-9]{6}$')
-        && request.resource.data.keys().hasOnly(['mois', 'date', 'nb', 'lignes', 'maj'])
+        && request.resource.data.keys().hasOnly(['mois', 'date', 'nb', 'lignes', 'type', 'maj'])
+        && (!('type' in request.resource.data) || request.resource.data.type == 'vacances')
         && request.resource.data.mois is string && id.matches('^' + request.resource.data.mois + '_.*')
         && request.resource.data.date is string
         && request.resource.data.nb is int
