@@ -436,3 +436,10 @@ body.mn-glisse, body.mn-glisse * { cursor: grabbing !important; user-select: non
 .mn-diet-ok summary { cursor: pointer; color: #86efac; font-size: 13px; font-weight: 600; }
 .mn-ligne.diet-cible { box-shadow: inset 0 0 0 .5mm #f59e0b !important; background: rgba(245, 158, 11, .22); border-radius: 1.4mm; }
 @media print { .mn-diet { display: none !important; } }
+
+/* ---------- Barre d'outils : boutons regroupés dans des encarts légers ---------- */
+.mn-outils { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.mn-groupe { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 6px 3px;
+  border: 1px solid rgba(148, 163, 184, .22); border-radius: 14px; }
+.mn-groupe-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.mn-groupe-nom { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); line-height: 1.2; }

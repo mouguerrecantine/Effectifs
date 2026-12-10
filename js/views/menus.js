@@ -70,17 +70,22 @@ async function monter(page, { year, data, store, auth, setSubtitle }, vac) {
   const barreSemaines = h("div", { class: "mn-semaines-bar" });
   const scene = h("div", { class: "mn-scene" });
   const btn = (txt, ic, onclick, cls = "btn") => h("button", { class: cls, onclick }, ico(ic), txt);
+  /** Encart léger : fine bordure autour des boutons, nom du groupe en dessous. */
+  const groupe = (nom, ...boutons) => h("div", { class: "mn-groupe" }, h("div", { class: "mn-groupe-btns" }, ...boutons), h("div", { class: "mn-groupe-nom" }, nom));
   page.append(
     h("div", { class: "toolbar" }, zoneMois,
-      h("div", { style: { display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" } }, statut,
-        h("button", { class: "btn btn-ia", onclick: () => genererEpack(), title: "L'IA propose une température pour chaque plat" },
-          h("span", { html: ETINCELLES, style: { display: "inline-flex" } }), "Générer Epack"),
-        h("button", { class: "btn btn-diet", onclick: () => controlerDiet(), title: "Vérifier les règles diet du menu (friture, crudités, poisson…)" }, ico("shield"), "Contrôler diet"),
-        h("button", { class: "btn btn-epack", onclick: () => basculerEpack(), title: "Vérifier ou saisir les températures à la main" }, ico("edit"), "Éditer Epack"),
-        btn("Importer Excel", "upload", () => inputExcel.click()),
-        btn("Logos", "settings", ouvrirLogos),
-        btn("Image PNG", "download", exporterPng), btn("Exporter Canva", "download", exporterVersCanva),
-        btn("Exporter en PDF", "print", exporterPdf, "btn primary"))),
+      h("div", { class: "mn-outils" }, statut,
+        groupe("Epack",
+          h("button", { class: "btn btn-ia", onclick: () => genererEpack(), title: "L'IA propose une température pour chaque plat" },
+            h("span", { html: ETINCELLES, style: { display: "inline-flex" } }), "Générer Epack"),
+          h("button", { class: "btn btn-epack", onclick: () => basculerEpack(), title: "Vérifier ou saisir les températures à la main" }, ico("edit"), "Éditer Epack")),
+        groupe("Import / export",
+          btn("Importer Excel", "upload", () => inputExcel.click()),
+          btn("Image PNG", "download", exporterPng), btn("Exporter Canva", "download", exporterVersCanva),
+          btn("Exporter en PDF", "print", exporterPdf, "btn primary")),
+        groupe("Autres",
+          h("button", { class: "btn btn-diet", onclick: () => controlerDiet(), title: "Vérifier les règles diet du menu (friture, crudités, poisson…)" }, ico("shield"), "Contrôler diet"),
+          btn("Logos", "settings", ouvrirLogos)))),
     barreSemaines, bandeauDiet, barreEpack, scene, inputExcel,
     h("p", { class: "mn-aide" }, "Astuce : en tapant un plat déjà utilisé, l'app le propose avec ses labels. Les modifications sont enregistrées automatiquement."));
 

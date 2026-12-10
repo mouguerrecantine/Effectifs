@@ -137,7 +137,7 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et 
    (+ graphique par période). Graphiques Chart.js rendus en PNG ×3 hors écran. En-tête/pied/pagination sur chaque page.
    Nom de fichier proposé : `Bilan_effectifs_AAAA` (document.title). Vérif. : `page.pdf({ preferCSSPageSize: true })`
    + contrôle qu'aucune `.r-contenu` ne déborde.
-8. **Menus** (groupe « Cuisine ») — créateur de menus scolaires, un menu par mois, historique = tous les mois enregistrés
+8. **Menus** (groupe « Cuisine ») — barre d'outils en **encarts légers** (fine bordure arrondie, nom du groupe en petites capitales dessous, `groupe()` / `.mn-groupe`) : **Epack** (Générer, Éditer), **Import / export** (Importer Excel, Image PNG, Exporter Canva, Exporter en PDF), **Autres** (Contrôler diet, Logos). Créateur de menus scolaires, un menu par mois, historique = tous les mois enregistrés
    (pastille sur les mois qui ont un menu). Semaines = celles dont le jeudi est dans le mois ; chacune « Menu » ou
    « Vacances » (clic dans la barre « Semaines ») ; **4 blocs au maximum** (vacances consécutives = 1 bloc) : la ou les
    dernières semaines en trop sont **masquées automatiquement** (`masquerEnTrop`, type interne `off`, sans pastille ; plus
