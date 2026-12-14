@@ -57,7 +57,8 @@ css/rapport.css          mise en page du rapport (@page A4 landscape, couleurs p
 js/menus/modele.js       créateur de menus : semaines du mois, journées, labels, logos, bibliothèque de plats (pur)
 js/menus/rendu.js        page menu A4 paysage (même rendu édition / PDF / PNG) + ajustement auto de la taille du texte
 js/menus/import-excel.js import d'un menu Excel (.xlsx/.xlsm) : lecteur zip + XML maison (couleurs de fond, images ancrées)
-js/menus/export-excel.js export Excel du menu : feuille « Menu » (grille, réimportable) + « Détail » (une ligne par plat)
+js/menus/export-excel.js export Excel du menu en couleurs : feuille « Menu » (grille, réimportable) + « Détail » (une ligne par plat) ;
+                         générateur .xlsx maison (XML OpenXML + zip non compressé, CRC32) car SheetJS CE n'écrit pas les styles
 js/menus/canva.js        export « Canva » : page menu → PowerPoint .pptx A4 paysage (formes, zones de texte, images)
 js/vendor/pptxgen.bundle.js  PptxGenJS 4.0.1 (MIT, chargé à la demande par canva.js)
 js/menus/gemini.js       client Google Gemini partagé (demanderGemini : AI Studio / Vertex, repli de modèle, attentes 429/503)
@@ -168,7 +169,9 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et 
    **Export Excel** (`Menus_AAAA-MM.xlsx`, `telechargerMenuExcel`) : feuille « Menu » = titre, puis par semaine une ligne
    d'en-tête « Lundi 30 nov. | Mardi 1 déc. (végétarien) … » et les 6 lignes (Entrée… Goûter, « * » = Aide UE, « Pas de service »,
    texte des journées libres), encart « VACANCES — titre » ; feuille « Détail » = Date, Jour, Repas, Plat, Labels, Aide UE,
-   Journée végétarienne, Température (Epack). Même disposition que le classeur habituel : **réimportable** (vérifié : 90 plats,
+   Journée végétarienne, Température (Epack). **En couleurs** : en-têtes de jour aux couleurs du menu imprimé, cases au fond pastel
+   du jour, journée végétarienne en vert, Aide UE en bleu gras, goûter en italique (trait pointillé), encart vacances bleu, légende ;
+   « Détail » : en-tête sombre figé + filtres, lignes zébrées, vraies dates, jours colorés, températures en pastilles. Même disposition que le classeur habituel : **réimportable** (vérifié : 90 plats,
    UE et journées végétariennes identiques ; les labels ne reviennent pas, car il n'y a pas de logos dans le fichier).
    **« Importer Excel »** : lit un menu au format du classeur habituel (en-têtes « Lundi 30 | Mardi 1… » puis 6 lignes ;
    « * » ou fond bleu sur dessert/goûter = Aide UE ; fond vert ou « végétarien » dans l'en-tête du jour = journée végétarienne ; logos ancrés sur une case = labels,
