@@ -57,6 +57,7 @@ css/rapport.css          mise en page du rapport (@page A4 landscape, couleurs p
 js/menus/modele.js       créateur de menus : semaines du mois, journées, labels, logos, bibliothèque de plats (pur)
 js/menus/rendu.js        page menu A4 paysage (même rendu édition / PDF / PNG) + ajustement auto de la taille du texte
 js/menus/import-excel.js import d'un menu Excel (.xlsx/.xlsm) : lecteur zip + XML maison (couleurs de fond, images ancrées)
+js/menus/export-excel.js export Excel du menu : feuille « Menu » (grille, réimportable) + « Détail » (une ligne par plat)
 js/menus/canva.js        export « Canva » : page menu → PowerPoint .pptx A4 paysage (formes, zones de texte, images)
 js/vendor/pptxgen.bundle.js  PptxGenJS 4.0.1 (MIT, chargé à la demande par canva.js)
 js/menus/gemini.js       client Google Gemini partagé (demanderGemini : AI Studio / Vertex, repli de modèle, attentes 429/503)
@@ -137,7 +138,7 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et 
    (+ graphique par période). Graphiques Chart.js rendus en PNG ×3 hors écran. En-tête/pied/pagination sur chaque page.
    Nom de fichier proposé : `Bilan_effectifs_AAAA` (document.title). Vérif. : `page.pdf({ preferCSSPageSize: true })`
    + contrôle qu'aucune `.r-contenu` ne déborde.
-8. **Menus** (groupe « Cuisine ») — barre d'outils en **encarts légers** (fine bordure arrondie, nom du groupe en petites capitales dessous, `groupe()` / `.mn-groupe`) : **Epack** (Générer, Éditer), **Import / export** (Importer Excel, Image PNG, Exporter Canva, Exporter en PDF), **Autres** (Contrôler diet, Logos). Créateur de menus scolaires, un menu par mois, historique = tous les mois enregistrés
+8. **Menus** (groupe « Cuisine ») — barre d'outils en **encarts légers** (fine bordure arrondie, nom du groupe en petites capitales dessous, `groupe()` / `.mn-groupe`) : **Epack** (Générer, Éditer), **Import / export** (Importer Excel + bouton **« Exporter ▾ »** = liste déroulante de tous les exports : PDF, Image PNG, Canva, **Excel**, Fichier Epack ; fermée par clic dehors ou Échap), **Autres** (Contrôler diet, Logos). Créateur de menus scolaires, un menu par mois, historique = tous les mois enregistrés
    (pastille sur les mois qui ont un menu). Semaines = celles dont le jeudi est dans le mois ; chacune « Menu » ou
    « Vacances » (clic dans la barre « Semaines ») ; **4 blocs au maximum** (vacances consécutives = 1 bloc) : la ou les
    dernières semaines en trop sont **masquées automatiquement** (`masquerEnTrop`, type interne `off`, sans pastille ; plus
@@ -164,8 +165,13 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et 
    SVG en image PNG ; Canva importe le .pptx (« Importer un fichier ») en gardant tout éditable. Taille du texte ajustée pour que
    tout tienne (mise en page compacte à 5 semaines). Si les règles ne sont pas publiées : écran + bouton « Copier les
    nouvelles règles » (lit `firestore.rules` servi par le site).
+   **Export Excel** (`Menus_AAAA-MM.xlsx`, `telechargerMenuExcel`) : feuille « Menu » = titre, puis par semaine une ligne
+   d'en-tête « Lundi 30 nov. | Mardi 1 déc. (végétarien) … » et les 6 lignes (Entrée… Goûter, « * » = Aide UE, « Pas de service »,
+   texte des journées libres), encart « VACANCES — titre » ; feuille « Détail » = Date, Jour, Repas, Plat, Labels, Aide UE,
+   Journée végétarienne, Température (Epack). Même disposition que le classeur habituel : **réimportable** (vérifié : 90 plats,
+   UE et journées végétariennes identiques ; les labels ne reviennent pas, car il n'y a pas de logos dans le fichier).
    **« Importer Excel »** : lit un menu au format du classeur habituel (en-têtes « Lundi 30 | Mardi 1… » puis 6 lignes ;
-   « * » ou fond bleu sur dessert/goûter = Aide UE ; fond vert = journée végétarienne ; logos ancrés sur une case = labels,
+   « * » ou fond bleu sur dessert/goûter = Aide UE ; fond vert ou « végétarien » dans l'en-tête du jour = journée végétarienne ; logos ancrés sur une case = labels,
    reconnus par empreinte SHA-256 apprise dans la légende du bas (« FAIT MAISON », « Bio »…) ou celles du modèle ; encart
    « VACANCES » = semaines absentes du fichier en vacances). Semaines rattachées au mois affiché par les numéros de jour ;
    si les dates ne correspondent pas toutes : **dans l'ordre du fichier** (1re semaine du fichier = 1re semaine du mois ; un

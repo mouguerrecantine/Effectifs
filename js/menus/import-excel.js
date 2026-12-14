@@ -201,7 +201,7 @@ export async function lireMenuExcel(fichier) {
       r: e.r,
       jours: e.jours.map(({ j, num, k }) => {
         const lignes = [];
-        let veg = false;
+        let veg = /vegetarien/.test(sansAccent(txt(e.r, k))); // « Mardi 1 déc. (végétarien) » (export Excel de l'app)
         for (let i = 0; i < 6; i++) {
           const r = e.r + 1 + i;
           let t = r <= fin ? txt(r, k) : "";

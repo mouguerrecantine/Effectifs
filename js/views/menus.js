@@ -8,6 +8,7 @@ import { classerAvecIA, ErreurIA, telechargerEpack, nomFichierEpack, pointsAtten
 import { lireCleApi, lireModeleIA, enregistrerModeleSecours, lirePointIA, enregistrerPointIA } from "../cle-api.js";
 import { lireMenuExcel, placerSemaines, ErreurImport } from "../menus/import-excel.js";
 import { exporterCanva } from "../menus/canva.js";
+import { telechargerMenuExcel } from "../menus/export-excel.js";
 import * as D from "../menus/diet.js";
 
 const POUBELLE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>';
@@ -70,6 +71,28 @@ async function monter(page, { year, data, store, auth, setSubtitle }, vac) {
   const barreSemaines = h("div", { class: "mn-semaines-bar" });
   const scene = h("div", { class: "mn-scene" });
   const btn = (txt, ic, onclick, cls = "btn") => h("button", { class: cls, onclick }, ico(ic), txt);
+  // Liste déroulante « Exporter » : tous les exports du menu au même endroit.
+  const listeExport = h("div", { class: "mn-export-liste", role: "menu", hidden: true });
+  const menuExport = h("div", { class: "mn-export" },
+    h("button", { class: "btn primary", "aria-haspopup": "menu", onclick: () => basculerExport() }, ico("download"), "Exporter",
+      h("span", { class: "mn-export-fleche", html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>' })),
+    listeExport);
+  const choixExport = (ic, titre, detail, action) => h("button", { class: "mn-export-choix", role: "menuitem",
+    onclick: () => { basculerExport(false); action(); } }, ico(ic), h("span", {}, h("b", {}, titre), h("small", {}, detail)));
+  listeExport.append(
+    choixExport("print", "PDF", "Impression A4 paysage", () => exporterPdf()),
+    choixExport("download", "Image PNG", "Haute définition, pour afficher ou partager", () => exporterPng()),
+    choixExport("download", "Canva", "Fichier .pptx modifiable dans Canva", () => exporterVersCanva()),
+    choixExport("excel", "Excel", "Grille du menu + détail des plats (.xlsx)", () => exporterExcel()),
+    choixExport("excel", "Fichier Epack", "Températures pour le logiciel Epack (.xlsx)", () => telechargerFichierEpack()));
+  function basculerExport(ouvrir = listeExport.hidden) {
+    listeExport.hidden = !ouvrir;
+    menuExport.classList.toggle("ouvert", ouvrir);
+  }
+  const fermerExport = (e) => { if (!listeExport.hidden && !menuExport.contains(e.target)) basculerExport(false); };
+  const escExport = (e) => { if (e.key === "Escape" && !listeExport.hidden) basculerExport(false); };
+  document.addEventListener("mousedown", fermerExport);
+  document.addEventListener("keydown", escExport);
   /** Encart léger : fine bordure autour des boutons, nom du groupe en dessous. */
   const groupe = (nom, ...boutons) => h("div", { class: "mn-groupe" }, h("div", { class: "mn-groupe-btns" }, ...boutons), h("div", { class: "mn-groupe-nom" }, nom));
   page.append(
@@ -81,8 +104,7 @@ async function monter(page, { year, data, store, auth, setSubtitle }, vac) {
           h("button", { class: "btn btn-epack", onclick: () => basculerEpack(), title: "Vérifier ou saisir les températures à la main" }, ico("edit"), "Éditer Epack")),
         groupe("Import / export",
           btn("Importer Excel", "upload", () => inputExcel.click()),
-          btn("Image PNG", "download", exporterPng), btn("Exporter Canva", "download", exporterVersCanva),
-          btn("Exporter en PDF", "print", exporterPdf, "btn primary")),
+          menuExport),
         groupe("Autres",
           h("button", { class: "btn btn-diet", onclick: () => controlerDiet(), title: "Vérifier les règles diet du menu (friture, crudités, poisson…)" }, ico("shield"), "Contrôler diet"),
           btn("Logos", "settings", ouvrirLogos)))),
@@ -842,6 +864,13 @@ async function monter(page, { year, data, store, auth, setSubtitle }, vac) {
     } catch (e) { console.error(e); toast("Impossible de créer le fichier pour Canva", "error"); }
     boite?.remove();
   }
+  async function exporterExcel() {
+    try {
+      await flush();
+      await telechargerMenuExcel(menu, `${NOM}_${menu.mois}.xlsx`);
+      toast("Fichier Excel téléchargé");
+    } catch (e) { console.error(e); toast("Impossible de créer le fichier Excel", "error"); }
+  }
   async function exporterPng() {
     let boite;
     try {
@@ -867,6 +896,8 @@ async function monter(page, { year, data, store, auth, setSubtitle }, vac) {
     destroy: () => {
       fermerPop(); fermerSugg();
       document.removeEventListener("mousedown", fermerSurClic);
+      document.removeEventListener("mousedown", fermerExport);
+      document.removeEventListener("keydown", escExport);
       document.removeEventListener("keydown", surTouche);
       observateur.disconnect();
     },
