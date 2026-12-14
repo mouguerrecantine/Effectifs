@@ -247,8 +247,17 @@ icône d'état par ligne (spinner → ✓, ou ⚠ + toast) ; enregistrement forc
   « Accès refusé par Firebase » (toutes les pages), la page Menus et Paramètres. Ajouter un compte = ajouter son UID
   dans `isOwner()`, publier le site, puis recoller les règles dans Firebase.
 - Domaines autorisés Firebase Auth : `mouguerrecantine.github.io` (+ `localhost` pour tests).
-- CSP stricte dans `index.html` (scripts : self + gstatic uniquement), `noindex`, aucun `innerHTML` avec des données
+- CSP stricte dans `index.html` : scripts = self + `https://www.gstatic.com/firebasejs/10.14.1/` seulement ; connexions
+  (`connect-src`) limitées à firestore, identitytoolkit, securetoken, generativelanguage et aiplatform `.googleapis.com`
+  (pas de joker `*.googleapis.com` : bloque l'envoi de données vers un autre service Google) ; `frame-src` = authDomain.
+  ⚠️ Nouveau domaine appelé par le site (ou nouvelle version du SDK Firebase) = l'ajouter à la CSP.
+  Vérifié avec le vrai SDK (paquet npm `firebase@10.14.1`, fichiers CDN servis via `page.route`) : connexion, Firestore, Gemini OK.
+- Anti-clickjacking : `app.js` refuse de s'afficher dans un iframe (GitHub Pages ne permet pas `frame-ancestors`).
+- `noindex`, aucun `innerHTML` avec des données
   (fonction `h()` qui insère du texte ; `html:` réservé aux icônes constantes).
+- Audit du 14/12/2026 (tests en direct) : lecture/écriture Firestore refusées sans connexion, protection contre
+  l'énumération des e-mails active, connexion anonyme désactivée ; **inscription e-mail encore ouverte côté Firebase**
+  (à désactiver dans la console) ; clé Firebase non restreinte (à restreindre aux référents HTTP + 3 API).
 - **Aucune donnée dans le dépôt public** : `.gitignore` exclut `*.xlsm`, `*.xlsx`, `donnees*.json`, `sauvegarde*.json`.
 - La config Firebase (apiKey…) est publique par nature ; option : restreindre la clé aux référents HTTP dans Google Cloud.
 - **Sauvegardes sur le serveur** (`js/sauvegarde.js` + `store.js`) : collections `sauvegardes/{id}` (fiche : date, type

@@ -8,6 +8,13 @@ import { sauvegardeAutoSiBesoin } from "./sauvegarde.js";
 const root = document.getElementById("app");
 const ANNEE_MIN = 2025;
 
+// Anti « clickjacking » : le site refuse de s'afficher dans le cadre (iframe) d'un autre site
+// (GitHub Pages ne permet pas l'en-tête frame-ancestors / X-Frame-Options).
+if (window.top !== window.self) {
+  root.replaceChildren(h("p", { style: { padding: "24px" } }, "Ouvrez Outils cuisine directement dans un onglet."));
+  throw new Error("Affichage dans un cadre refusé");
+}
+
 const ROUTES = {
   "tableau-de-bord": { title: "Tableau de bord", icon: "dashboard", view: () => import("./views/tableau-de-bord.js") },
   bilan: { title: "Bilan annuel", icon: "bilan", view: () => import("./views/bilan.js") },
