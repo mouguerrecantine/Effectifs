@@ -266,7 +266,9 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et 
    `eff.agrimer.ecole`, nombre de jours saisis sur chaque onglet), grille de **tous les jours du mois** (Cycle 1, 2, 3, Total) ; mercredis, samedis,
    dimanches (comme la macro « Nouveau mois »), jours fériés et vacances (`periodes`) **grisés mais saisissables** (cases en pointillés) ;
    **ligne du jour** en couleur légère ambre + étiquette « Aujourd'hui », centrée à l'ouverture avec le curseur dans sa 1re case (`today` /
-   `focusToday()` de `grille.js`). Un document par jour regroupe les 3 écoles : l'enregistrement d'une école garde les chiffres des deux autres.
+   `focusToday()` de `grille.js`). **Haut de page fixe** (ordinateur, écran ≥ 821 × 620 px) : mois, indicateurs,
+   onglets et résumé ne bougent pas, seul le tableau défile, avec son en-tête (école, Date, Cycles) et la ligne Total toujours visibles
+   (classe `.ag-fixe` sur la page, `.main:has(.page.ag-fixe)` en hauteur d'écran dans `css/agrimer.css`). Un document par jour regroupe les 3 écoles : l'enregistrement d'une école garde les chiffres des deux autres.
    Indicateurs du mois en direct = les 4 moyennes + résumé de l'école (moyenne par cycle et du total).
    **Formules** (`js/agrimer/calcul.js`, identiques à l'Excel) : moyenne du mois = moyenne des jours où le chiffre **n'est pas nul** ;
    Bourg + Port Cycle 1 = b1 + p1, Cycle 2+3 = b2 + b3 + p2 + p3 ; Elizaberry Cycle 1 = e1, Cycle 2+3 = e2 + e3 ; **moyenne globale = moyenne

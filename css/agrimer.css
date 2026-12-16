@@ -20,6 +20,23 @@
 .ag-saisie .grid-table tbody tr.muted .tinted .cell { border: 1px dashed color-mix(in srgb, var(--tint) 22%, transparent); }
 .ag-saisie .grid-table tbody tr.muted .tinted .cell:focus { border-style: solid; border-color: var(--primary); background: var(--surface); }
 
+/* Haut de page fixe : seul le tableau défile, son en-tête (école, Date, cycles) et la ligne Total restent visibles.
+   Ordinateur seulement (écran assez large et assez haut) ; sinon la page défile normalement. */
+@media (min-width: 821px) and (min-height: 620px) {
+  .main:has(.page.ag-fixe) { height: 100vh; display: flex; flex-direction: column; padding-bottom: 18px; overflow: hidden; }
+  .main:has(.page.ag-fixe) > div:last-child { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .page.ag-fixe { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .page.ag-fixe > * { flex: none; }
+  .page.ag-fixe > .ag-saisie { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .ag-saisie > .table-wrap { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  .ag-saisie > .note { flex: none; margin-top: 8px; }
+  .ag-saisie .grid-table thead tr:nth-child(2) th { top: 30px; }
+  .ag-saisie .grid-table thead th { z-index: 2; }
+  .ag-saisie .grid-table tfoot td { position: sticky; bottom: 0; z-index: 2; }
+  .ag-saisie .grid-table thead th:first-child, .ag-saisie .grid-table tfoot td:first-child { z-index: 3; background: var(--surface-2); }
+  .ag-saisie .grid-table thead th:last-child, .ag-saisie .grid-table tfoot td:last-child { background: var(--surface-2); }
+}
+
 /* ---------- Bilan ---------- */
 .ag-periode { display: grid; gap: 12px; padding: 14px 16px; margin-bottom: 16px; }
 .ag-periode .ligne { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }

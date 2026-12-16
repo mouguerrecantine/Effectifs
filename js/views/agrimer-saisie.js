@@ -24,6 +24,7 @@ export async function render(page, { year, data, store, setSubtitle }) {
   const kpis = h("div", { class: "grid kpis stagger" });
   const resumeEcole = h("div", { class: "ag-resume" });
   const zone = h("div", { class: "ag-saisie" });
+  page.classList.add("ag-fixe"); // haut de page fixe, seul le tableau défile (css/agrimer.css)
   page.append(head, kpis, onglets, resumeEcole, zone);
 
   // Indicateurs du mois (les 4 moyennes du classeur), recalculés à chaque frappe.
