@@ -28,6 +28,7 @@ const ROUTES = {
   achats: { title: "Achats saisis", icon: "liste", acheteur: true, view: () => import("./views/achats-liste.js") },
   "ma-cantine": { title: "Ma cantine", icon: "cantine", acheteur: true, view: () => import("./views/ma-cantine.js") },
   agrimer: { title: "France Agrimer — saisie", nav: "Tableaux de saisie", icon: "pomme", color: "--c-agrimer", acheteur: true, view: () => import("./views/agrimer-saisie.js") },
+  "agrimer-quantites": { title: "France Agrimer — quantités", nav: "Quantités", icon: "panier", color: "--c-agrimer", acheteur: true, sansAnnee: true, view: () => import("./views/agrimer-quantites.js") },
   "agrimer-bilan": { title: "France Agrimer — bilan", nav: "Bilan", icon: "agrimerBilan", acheteur: true, sansAnnee: true, view: () => import("./views/agrimer-bilan.js") },
   parametres: { title: "Paramètres", icon: "settings", view: () => import("./views/parametres.js") },
 };
@@ -100,7 +101,7 @@ function renderShell(user) {
       bloc("Saisie", "--c-scolaire", nav("repas"), nav("mercredis"), nav("vacances")),
       bloc("Cuisine", "--c-gouters", nav("menus"), nav("menus-vacances")),
       acheteur() ? bloc("Achats", "--c-achats", nav("achats-saisie"), nav("achats"), nav("ma-cantine")) : null,
-      acheteur() ? bloc("France Agrimer", "--c-agrimer", nav("agrimer"), nav("agrimer-bilan")) : null),
+      acheteur() ? bloc("France Agrimer", "--c-agrimer", nav("agrimer"), nav("agrimer-quantites"), nav("agrimer-bilan")) : null),
     h("div", { class: "spacer" }),
     h("div", { class: "account nav nav-bloc", style: { "--bloc": "var(--faint)" } },
       h("div", { class: "nav-title email", title: user.email }, user.email),

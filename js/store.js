@@ -9,6 +9,7 @@ import {
   collection, doc, getDoc, getDocs, query, where, setDoc, deleteDoc, writeBatch, serverTimestamp, Bytes,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { KEYS, UID_ACHETEUR } from "./metier.js";
+import { valeursQte, ligneVide, idQte } from "./agrimer/quantites.js";
 
 // Seul le compte acheteur écrit les achats (les deux comptes peuvent les lire).
 const estAcheteur = () => auth.currentUser?.uid === UID_ACHETEUR;
@@ -82,6 +83,9 @@ export async function importAll(json, onProgress = () => {}) {
   for (const d of estAcheteur() ? json.agrimer || [] : []) {
     if (/^20\d\d-[01]\d-[0-3]\d$/.test(d.date || "") && Object.values(numsAgrimer(d)).some((n) => n > 0)) ops.push([doc(db, "agrimer", d.date), { date: d.date, ...numsAgrimer(d), maj: serverTimestamp() }]);
   }
+  for (const d of estAcheteur() ? json.agrimerQte || [] : []) {
+    if (okQte(d) && !ligneVide(valeursQte(d))) ops.push([doc(db, "agrimerQte", idQte(d.ecole, d.date)), docQte(d)]);
+  }
   for (const f of estAcheteur() ? json.achats || [] : []) {
     if (/^20\d\d-[01]\d-[0-3]\d_[A-Za-z0-9]{4,32}$/.test(f.id || "") && f.id.startsWith(f.date)) ops.push([doc(db, "achats", f.id), docAchat(f)]);
   }
@@ -114,8 +118,10 @@ export async function exportAll() {
     .sort((a, b) => (a.id < b.id ? -1 : 1))).catch(() => null);
   // France Agrimer : seulement pour le compte acheteur (null sinon)
   const agrimer = estAcheteur() ? await getDocs(collection(db, "agrimer")).then((s) => s.docs.map((d) => clean(d.data())).sort(byDate)).catch(() => null) : null;
+  const agrimerQte = estAcheteur() ? await getDocs(collection(db, "agrimerQte")).then((s) => s.docs.map((d) => clean(d.data()))
+    .sort((a, b) => (a.date + a.ecole < b.date + b.ecole ? -1 : 1))).catch(() => null) : null; // null si les règles ne sont pas encore publiées
   return { format: "effectifs-v1", genere: new Date().toISOString(), scolaire, mercredis, vacances, periodes,
-    ...(menus ? { menus } : {}), ...(menusVacances ? { menusVacances } : {}), ...(achats ? { achats } : {}), ...(agrimer ? { agrimer } : {}) };
+    ...(menus ? { menus } : {}), ...(menusVacances ? { menusVacances } : {}), ...(achats ? { achats } : {}), ...(agrimer ? { agrimer } : {}), ...(agrimerQte ? { agrimerQte } : {}) };
 }
 
 export const clearCache = () => cache.clear();
@@ -166,6 +172,8 @@ export async function restaurerTout(json, onProgress = () => {}) {
     ...["menus", "menusVacances"].flatMap((col) => (json[col] && actuel[col]
       ? actuel[col].filter((m) => !json[col].some((x) => x.mois === m.mois)).map((m) => doc(db, col, m.mois)) : [])),
     ...(estAcheteur() && json.agrimer && actuel.agrimer ? actuel.agrimer.filter((d) => !json.agrimer.some((x) => x.date === d.date)).map((d) => doc(db, "agrimer", d.date)) : []),
+    ...(estAcheteur() && json.agrimerQte && actuel.agrimerQte ? actuel.agrimerQte.filter((d) => !json.agrimerQte.some((x) => x.ecole === d.ecole && x.date === d.date))
+      .map((d) => doc(db, "agrimerQte", idQte(d.ecole, d.date))) : []),
     ...(estAcheteur() && json.achats && actuel.achats ? actuel.achats.filter((f) => !json.achats.some((x) => x.id === f.id)).map((f) => doc(db, "achats", f.id)) : []),
   ];
   const n = await importAll(json, (p) => onProgress(p * 0.8));
@@ -333,3 +341,19 @@ export async function enregistrerJourAgrimer(date, valeurs) {
   await setDoc(ref, { date, ...nums, maj: serverTimestamp() });
   return { date, ...nums };
 }
+
+// France Agrimer — quantités livrées (Bourg et Elizaberry), voir js/agrimer/quantites.js :
+//   agrimerQte/{b|e}_{AAAA-MM-JJ}   { ecole, date, leg, fru, dec, lait, yao, fbl, fro } ; ligne vide = supprimée
+const docQte = (d) => ({ ecole: d.ecole, date: d.date, ...valeursQte(d), maj: serverTimestamp() });
+const okQte = (d) => (d?.ecole === "b" || d?.ecole === "e") && /^20\d\d-[01]\d-[0-3]\d$/.test(d?.date || "");
+export async function chargerAgrimerQte(debut, fin) {
+  const snap = await getDocs(query(collection(db, "agrimerQte"), where("date", ">=", debut), where("date", "<=", fin)));
+  return snap.docs.map((d) => clean(d.data())).sort(byDate);
+}
+/** Enregistre la ligne d'une école à une date (supprimée si toutes les quantités sont à 0). */
+export async function enregistrerLigneAgrimerQte(ecole, date, valeurs) {
+  const ref = doc(db, "agrimerQte", idQte(ecole, date));
+  if (ligneVide(valeursQte(valeurs))) { await deleteDoc(ref); return null; }
+  await setDoc(ref, docQte({ ecole, date, ...valeurs }));
+}
+export const supprimerLigneAgrimerQte = (ecole, date) => deleteDoc(doc(db, "agrimerQte", idQte(ecole, date)));
