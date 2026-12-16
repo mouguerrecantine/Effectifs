@@ -6,7 +6,7 @@ import { daysOfMonth, ferie } from "../dates.js";
 const SOMBRE = "1E293B", SOMBRE_TXT = "CBD5E1", LIME = "65A30D", LIME_CLAIR = "ECFCCB", LIME_TXT = "365314";
 const GRIS_BORD = "E2E8F0", ZEBRE = "F8FAFC", GRISE = "E5E7EB", GRISE_TXT = "6B7280";
 const GROUPES = { "Bourg + Port": { fonce: "4338CA", clair: "EEF2FF", txt: "3730A3" }, Elizaberry: { fonce: "0D9488", clair: "F0FDFA", txt: "115E59" } };
-const UN = "0.0";
+const UN = "0"; // effectifs de personnes : moyennes arrondies à l'unité
 
 /** Construit les feuilles. `jours` = documents agrimer ; `mois` = ["AAAA-MM", …] choisis ; options : parEcole, parMois. */
 export function construireClasseur(jours, mois, { parEcole = true, parMois = true, edition = new Date() } = {}) {
@@ -38,7 +38,7 @@ export function construireClasseur(jours, mois, { parEcole = true, parMois = tru
   };
   const groupe = (g) => S({ b: true, color: "FFFFFF", fill: GROUPES[g].fonce, h: "center", bord: GROUPES[g].fonce });
   const sousGroupe = (g) => S({ b: true, color: GROUPES[g].txt, fill: GROUPES[g].clair, h: "center", bord: GRIS_BORD, bas: `medium ${GROUPES[g].fonce}` });
-  const val = (n, z) => (n == null ? c("—", st.tiret(z)) : c(Math.round(n * 1000) / 1000, st.nombre(z)));
+  const val = (n, z) => (n == null ? c("—", st.tiret(z)) : c(Math.round(n), st.nombre(z)));
 
   // ---------- Synthèse ----------
   {
@@ -55,7 +55,7 @@ export function construireClasseur(jours, mois, { parEcole = true, parMois = tru
         ...INDICATEURS.map((i) => val(l[i.k], z))] });
     });
     const g = bilan.global;
-    L.push({ ht: 24, cells: [c(`Moyenne globale (${g.nbMois} mois)`, st.global), c(g.jours, st.globalEnt), ...INDICATEURS.map((i) => (g[i.k] == null ? c("—", st.globalEnt) : c(Math.round(g[i.k] * 1000) / 1000, st.globalNb)))] });
+    L.push({ ht: 24, cells: [c(`Moyenne globale (${g.nbMois} mois)`, st.global), c(g.jours, st.globalEnt), ...INDICATEURS.map((i) => (g[i.k] == null ? c("—", st.globalEnt) : c(Math.round(g[i.k]), st.globalNb)))] });
     L.push({ ht: 10, cells: [] });
     const notes = [
       "Moyenne du mois = moyenne des jours où le chiffre n'est pas nul (comme le classeur d'origine).",
@@ -91,7 +91,7 @@ export function construireClasseur(jours, mois, { parEcole = true, parMois = tru
       const glC = S({ b: true, color: e.xl, fill: e.clair, bord: GRIS_BORD, haut: `medium ${e.xl}`, h: "center" });
       const glN = S({ b: true, sz: 12, color: e.xl, fill: e.clair, bord: GRIS_BORD, haut: `medium ${e.xl}`, h: "right", fmt: UN });
       L.push({ ht: 23, cells: [c("Moyenne globale", gl), c(g.jours, glC),
-        ...["c1", "c2", "c3", "total"].map((x) => (g.moy ? c(Math.round(g.moy[x] * 1000) / 1000, glN) : c("—", glC))), c(g.totaux.total, glC)] });
+        ...["c1", "c2", "c3", "total"].map((x) => (g.moy ? c(Math.round(g.moy[x]), glN) : c("—", glC))), c(g.totaux.total, glC)] });
     }
     feuilles.push({ nom: nomFeuille("Par école", pris), lignes: L, cols: [24, 13, 12, 12, 12, 12, 13], fusions: F, unePage: true, onglet: "4F46E5", pied: `France Agrimer · ${periode}` });
   }
@@ -111,7 +111,7 @@ export function construireClasseur(jours, mois, { parEcole = true, parMois = tru
       const entMois = S({ b: true, color: "FFFFFF", fill: "334155", h: "left", bord: "475569", retrait: 1, wrap: true });
       ligne([[0, c("Moyennes du mois", entMois)], [1, c("Bourg + Port", groupe("Bourg + Port"))], [2, vide(groupe("Bourg + Port"))], [3, c("Elizaberry", groupe("Elizaberry"))], [4, vide(groupe("Elizaberry"))]], 20);
       ligne([[0, vide(entMois)], ...INDICATEURS.map((i, k) => [k + 1, c(i.l, sousGroupe(i.groupe))])], 20);
-      ligne([[0, c("moyenne / jour", S({ i: true, color: "475569", bord: GRIS_BORD, retrait: 1 }))], ...INDICATEURS.map((i, k) => [k + 1, l[i.k] == null ? c("—", st.tiret(false)) : c(Math.round(l[i.k] * 1000) / 1000, S({ b: true, sz: 12, color: "0F172A", bord: GRIS_BORD, h: "right", fmt: UN }))])], 22);
+      ligne([[0, c("moyenne / jour", S({ i: true, color: "475569", bord: GRIS_BORD, retrait: 1 }))], ...INDICATEURS.map((i, k) => [k + 1, l[i.k] == null ? c("—", st.tiret(false)) : c(Math.round(l[i.k]), S({ b: true, sz: 12, color: "0F172A", bord: GRIS_BORD, h: "right", fmt: UN }))])], 22);
       L.push({ ht: 12, cells: [] });
       const blocs = ECOLES.map((e, b) => ({ e, x: b * 6 }));
       ligne(blocs.flatMap(({ e, x }) => { const s = S({ b: true, sz: 12, color: "FFFFFF", fill: e.xl, h: "center" }); return [[x, c(e.l.toUpperCase(), s)], ...[1, 2, 3, 4].map((k) => [x + k, vide(s)])]; }), 22);
@@ -141,7 +141,7 @@ export function construireClasseur(jours, mois, { parEcole = true, parMois = tru
         return [[x, c(lib, sl)], ...["c1", "c2", "c3", "total"].map((k, i) => { const n = f(d, k); return [x + 1 + i, n === undefined ? vide(s) : n == null ? c("—", s) : c(n, s)]; })];
       }), 20);
       pied("Total du mois", (d, k) => d.totaux[k], null, true);
-      pied("Moyenne / jour", (d, k) => (d.moy ? Math.round(d.moy[k] * 1000) / 1000 : null), UN, false);
+      pied("Moyenne / jour", (d, k) => (d.moy ? Math.round(d.moy[k]) : null), UN, false);
       pied("Jours servis", (d, k) => (k === "c1" ? d.jours : undefined), null, false);
       F.push(...blocs.map(({ x }) => { const col = (k) => String.fromCharCode(65 + k); return `${col(x + 1)}${L.length}:${col(x + 4)}${L.length}`; }));
       // « Jours servis » : la valeur (colonne Cycle 1) est fusionnée sur la largeur du bloc.

@@ -27,7 +27,7 @@ export async function render(page, { year, data, store, setSubtitle }) {
   page.append(head, kpis, onglets, resumeEcole, zone);
 
   // Indicateurs du mois (les 4 moyennes du classeur), recalculés à chaque frappe.
-  const cartes = INDICATEURS.map((ind) => kpi({ label: `${ind.groupe} · ${ind.l}`, value: 0, dec: 1, ico: ind.groupe === "Elizaberry" ? "users" : "pomme",
+  const cartes = INDICATEURS.map((ind) => kpi({ label: `${ind.groupe} · ${ind.l}`, value: 0, dec: 0, ico: ind.groupe === "Elizaberry" ? "users" : "pomme",
     color: ind.groupe === "Elizaberry" ? "--c-mercredis" : "--c-agrimer", foot: h("span", { class: "ag-foot" }) }));
   kpis.append(...cartes);
   function majIndicateurs() {
@@ -42,8 +42,8 @@ export async function render(page, { year, data, store, setSubtitle }) {
       h("span", { class: "ag-pastille", style: { "--ec": ecole.couleur } }, ecole.l),
       ...(e.jours ? [
         h("span", {}, h("b", {}, e.jours), ` jour${e.jours > 1 ? "s" : ""} saisi${e.jours > 1 ? "s" : ""}`),
-        ...CYCLES.map((c) => h("span", {}, `Cycle ${c} : `, h("b", {}, fmt(e.moy[`c${c}`], 1)), " / jour")),
-        h("span", {}, "Total : ", h("b", {}, fmt(e.moy.total, 1)), " / jour"),
+        ...CYCLES.map((c) => h("span", {}, `Cycle ${c} : `, h("b", {}, fmt(Math.round(e.moy[`c${c}`]))), " / jour")),
+        h("span", {}, "Total : ", h("b", {}, fmt(Math.round(e.moy.total))), " / jour"),
       ] : [h("span", { class: "vide" }, "aucun chiffre ce mois-ci")]));
   }
 

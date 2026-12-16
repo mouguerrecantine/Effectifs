@@ -84,13 +84,13 @@ export async function render(page, { store, setSubtitle }) {
       return;
     }
     const kpis = h("div", { class: "grid kpis stagger" }, INDICATEURS.map((ind) => kpi({
-      label: `${ind.groupe} · ${ind.l}`, value: g[ind.k] || 0, dec: 1, ico: ind.groupe === "Elizaberry" ? "users" : "pomme",
+      label: `${ind.groupe} · ${ind.l}`, value: g[ind.k] || 0, dec: 0, ico: ind.groupe === "Elizaberry" ? "users" : "pomme",
       color: ind.groupe === "Elizaberry" ? "--c-mercredis" : "--c-agrimer",
       foot: `moyenne de ${g[`n_${ind.k}`]} mois · ${g.jours} jours saisis` })));
 
     // Tableau principal : les 4 moyennes du classeur, mois par mois, puis la moyenne globale.
     const gc = { "Bourg + Port": "var(--c-agrimer)", Elizaberry: "var(--c-mercredis)" };
-    const nb = (n) => (n == null ? h("td", { class: "vide" }, "–") : h("td", {}, fmt(n, 1)));
+    const nb = (n) => (n == null ? h("td", { class: "vide" }, "–") : h("td", {}, fmt(Math.round(n))));
     const tableau = h("table", { class: "ag-table" },
       h("thead", {},
         h("tr", { class: "groupes" }, h("th", {}), h("th", {}),

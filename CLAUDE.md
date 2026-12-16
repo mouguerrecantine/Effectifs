@@ -275,7 +275,7 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et 
    mémorisée `eff.agrimer.periode`) ; 4 indicateurs globaux, tableau mois par mois (mois vides en « – ») + ligne « Moyenne globale », 3 cartes par école.
    **Exporter Excel** : fenêtre de choix des mois (Toute la période / Mois saisis / Aucun) + options « Par école » et « une feuille par mois » →
    `France_Agrimer_AAAA-MM[_AAAA-MM].xlsx` (`js/agrimer/export.js` + `js/xlsx.js`) : **Synthèse** (bandeau titre, en-têtes groupés colorés,
-   lignes zébrées, format 0.0, ligne globale vert clair, notes sur les formules), **Par école** (un bloc coloré par école : jours, moyennes C1/C2/C3/Total,
+   lignes zébrées, moyennes **arrondies à l'unité** (effectifs de personnes : pas de décimales, ni à l'écran ni dans l'Excel), ligne globale vert clair, notes sur les formules), **Par école** (un bloc coloré par école : jours, moyennes C1/C2/C3/Total,
    total servi), **une feuille par mois** (disposition d'origine : 3 blocs Bourg / Elizaberry / Port côte à côte, tous les jours, grisés comme la
    saisie, moyennes du mois en haut, total / moyenne / jours servis en bas, en-têtes figés) ; impression A4 une page par feuille, pied de page paginé.
    La moyenne globale du fichier porte sur les mois cochés.
