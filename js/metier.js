@@ -48,3 +48,6 @@ export const KEYS = {
 
 export const MOIS_COURT = ["Janv.", "Févr.", "Mars", "Avr.", "Mai", "Juin", "Juil.", "Août", "Sept.", "Oct.", "Nov.", "Déc."];
 export const MOIS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+
+// Compte « acheteur » (mouguerrecantine) : seul à voir le suivi des achats EGalim. Même UID dans firestore.rules (isAcheteur).
+export const UID_ACHETEUR = "U6kvmRU7vlNwCJV3xCN8eq5rRDu2";

@@ -1,6 +1,7 @@
 // Paramètres : sauvegardes (serveur + copie locale), import des données, compte.
 import { h, icon, toast, confirmer, fmt } from "../ui.js";
 import { blocRegles } from "./commun.js";
+import { carteFournisseurs } from "./achats-commun.js";
 import { lireCleApi, enregistrerCleApi, supprimerCleApi, masquerCle, lireModeleIA } from "../cle-api.js";
 import { long } from "../dates.js";
 import {
@@ -8,7 +9,7 @@ import {
   telechargerCopie, derniereLocale, autoLocaleActive, activerAutoLocale,
 } from "../sauvegarde.js";
 
-export function render(page, { store, auth, setSubtitle }) {
+export function render(page, { store, auth, setSubtitle, acheteur }) {
   setSubtitle("Import, sauvegarde et compte");
   const input = h("input", { type: "file", accept: ".json,application/json", class: "sr-only", id: "file" });
   const zone = h("label", { class: "dropzone", for: "file" }, h("span", { html: icon("upload").innerHTML, style: { display: "inline-flex" } }),
@@ -41,7 +42,8 @@ export function render(page, { store, auth, setSubtitle }) {
         h("div", {}, h("b", {}, fmt(info.n.scolaire)), h("span", {}, "jours écoles")),
         h("div", {}, h("b", {}, fmt(info.n.mercredis)), h("span", {}, "mercredis")),
         h("div", {}, h("b", {}, fmt(info.n.vacances)), h("span", {}, "jours vacances")),
-        h("div", {}, h("b", {}, fmt(info.n.periodes)), h("span", {}, "périodes"))),
+        h("div", {}, h("b", {}, fmt(info.n.periodes)), h("span", {}, "périodes")),
+        info.n.achats ? h("div", {}, h("b", {}, fmt(info.n.achats)), h("span", {}, "lignes d'achats")) : null),
       h("p", {}, `Du ${long(info.de)} au ${long(info.a)}.`), btn);
   }
   input.addEventListener("change", () => input.files[0] && lire(input.files[0]));
@@ -165,6 +167,7 @@ export function render(page, { store, auth, setSubtitle }) {
             catch (e) { toast(auth.messageErreur(e), "error"); }
           } }, "Changer le mot de passe"),
           h("button", { class: "btn danger", onclick: () => auth.logout() }, ico("logout"), "Se déconnecter"))),
+      acheteur ? carteFournisseurs(store) : null,
       carteCleApi(auth.currentUid?.()),
       h("div", { class: "card" }, h("div", { class: "card-head" }, h("h2", {}, "Règles de sécurité Firebase")),
         h("p", {}, "À recoller dans Firebase après une mise à jour du site qui l'indique (nouvelles fonctions, nouveau compte)."),

@@ -11,6 +11,10 @@ service cloud.firestore {
       return request.auth != null
         && request.auth.uid in ['U6kvmRU7vlNwCJV3xCN8eq5rRDu2', 'MoEwhR3kINX6N1ZTkMFUGWtNVXb2'];
     }
+    // Compte acheteur : seul à voir et utiliser le suivi des achats EGalim (saisie facture, Ma cantine).
+    function isAcheteur() {
+      return request.auth != null && request.auth.uid == 'U6kvmRU7vlNwCJV3xCN8eq5rRDu2';
+    }
     function n(v) {               // nombre entier positif raisonnable
       return v is int && v >= 0 && v <= 5000;
     }
@@ -150,6 +154,28 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['gauche', 'droite', 'pied', 'masques', 'maj'])
         && request.resource.data.gauche is list && request.resource.data.droite is list && request.resource.data.pied is list
         && (!('masques' in request.resource.data) || request.resource.data.masques is list)
+        && request.resource.data.maj == request.time;
+    }
+
+    // Suivi des achats EGalim : une facture par document (date + fournisseur + lignes).
+    match /achats/{id} {
+      allow read, delete: if isAcheteur();
+      allow create, update: if isAcheteur()
+        && id.matches('^20[0-9]{2}-[01][0-9]-[0-3][0-9]_[A-Za-z0-9]{4,32}$')
+        && request.resource.data.keys().hasOnly(['date', 'fournisseur', 'lignes', 'hist', 'exporte', 'maj'])
+        && request.resource.data.date is string && id.matches('^' + request.resource.data.date + '_.*')
+        && request.resource.data.fournisseur is string && request.resource.data.fournisseur.size() <= 150
+        && request.resource.data.lignes is list && request.resource.data.lignes.size() > 0 && request.resource.data.lignes.size() <= 300
+        && (!('hist' in request.resource.data) || request.resource.data.hist is bool)
+        && (!('exporte' in request.resource.data) || request.resource.data.exporte is string)
+        && request.resource.data.maj == request.time;
+    }
+    match /achatsConfig/{id} {
+      allow read: if isAcheteur();
+      allow write: if isAcheteur() && id == 'params'
+        && request.resource.data.keys().hasOnly(['fournisseurs', 'cantineId', 'maj'])
+        && request.resource.data.fournisseurs is list && request.resource.data.fournisseurs.size() <= 500
+        && request.resource.data.cantineId is int
         && request.resource.data.maj == request.time;
     }
 

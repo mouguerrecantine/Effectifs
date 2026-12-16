@@ -159,3 +159,12 @@
 .r-table tr.vide td:first-child { color: var(--r-pale); font-weight: 500; }
 
 .r-note { font-size: 7.5pt; color: var(--r-doux); }
+
+/* Achats EGalim (page 6) */
+.r-achats { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.25fr 1fr; gap: 4mm; align-items: start; }
+.r-achats .r-table { font-size: 7.3pt; }
+.r-achats .r-table td { padding: 0.85mm 1.8mm; }
+.r-achats .r-table th { padding: 1.3mm 1.8mm; }
+.r-ind td:first-child { white-space: normal; font-weight: 500; }
+.r-ind tr.fort td { font-weight: 700; }
+.r-ind td:nth-child(3) { color: var(--r-doux); }

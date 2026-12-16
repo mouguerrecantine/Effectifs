@@ -5,6 +5,7 @@ import { tableaux } from "../tableaux.js";
 import { imprimerRapport } from "../rapport.js";
 import { kpi, vide, delta } from "./commun.js";
 import { short } from "../dates.js";
+import { calculerBilanAchats, sectionAchats, feuilleAchats } from "../achats/bilan-achats.js";
 
 const ONGLETS = [
   { k: "repas", l: "Repas", color: "--c-scolaire" },
@@ -29,7 +30,7 @@ function table({ head, rows, foot, totalCols, tints = [] }) {
     h("tfoot", {}, h("tr", {}, foot.map((v, j) => cell("td", v, j))))));
 }
 
-async function exportExcel(year, tabs, b, comp) {
+async function exportExcel(year, tabs, b, comp, achats) {
   if (!window.XLSX) {
     await new Promise((ok, ko) => document.head.append(h("script", { src: "js/vendor/xlsx.full.min.js", onload: ok, onerror: ko })));
   }
@@ -67,6 +68,7 @@ async function exportExcel(year, tabs, b, comp) {
     ws["!cols"] = tb.head.map((x, j) => ({ wch: j === 0 ? 14 : Math.max(10, x.length + 2) }));
     X.utils.book_append_sheet(wb, ws, o.l);
   }
+  if (achats) X.utils.book_append_sheet(wb, feuilleAchats(X, achats, year), "Achats EGalim");
   X.writeFile(wb, `Bilan_effectifs_${year}.xlsx`);
 }
 
@@ -88,8 +90,11 @@ function carteComparaison(year, t, comp) {
       })))));
 }
 
-export async function render(page, { year, data, store, setSubtitle }) {
-  const prec = await store.loadYear(year - 1).catch(() => null);
+export async function render(page, { year, data, store, setSubtitle, acheteur }) {
+  const [prec, factures] = await Promise.all([store.loadYear(year - 1).catch(() => null),
+    acheteur ? store.chargerAchats(year).catch((e) => { console.error(e); return e?.code === "permission-denied" ? "refus" : null; }) : null]);
+  const achats = Array.isArray(factures) ? calculerBilanAchats(factures, data) : null;
+  const onglets = acheteur ? [...ONGLETS, { k: "achats", l: "Achats EGalim", color: "--c-achats" }] : ONGLETS;
   const comp = comparaison(data, prec);
   const lib = comp ? libelleN1(year, comp) : "";
   const tp = comp?.totaux || {};
@@ -131,6 +136,9 @@ export async function render(page, { year, data, store, setSubtitle }) {
         kpi({ label: "Total repas", value: t.repasVacances, ico: "repas", color: "--c-vacances", foot: d(t.repasVacances, tp.repasVacances) }),
         kpi({ label: "Moyenne repas / jour", value: t.moyenneVacances, dec: 1, ico: "trend", color: "--c-vacances", foot: d(t.moyenneVacances, tp.moyenneVacances) })),
       table(tabs.vacances)],
+    achats: factures === "refus"
+      ? [h("div", { class: "card empty" }, h("h3", {}, "Achats non autorisés par Firebase"), h("p", {}, "Recollez les règles de sécurité (Paramètres > Règles de sécurité Firebase)."))]
+      : sectionAchats(achats, year),
   };
 
   const els = {};
@@ -138,9 +146,9 @@ export async function render(page, { year, data, store, setSubtitle }) {
   let actif = "repas";
   const choisir = (k) => {
     actif = k;
-    for (const o of ONGLETS) { els[o.k].classList.toggle("active", o.k === k); chips[o.k].classList.toggle("active", o.k === k); }
+    for (const o of onglets) { els[o.k].classList.toggle("active", o.k === k); chips[o.k].classList.toggle("active", o.k === k); }
   };
-  for (const o of ONGLETS) {
+  for (const o of onglets) {
     chips[o.k] = h("button", { class: "chip", onclick: () => choisir(o.k) }, o.l);
     els[o.k] = h("section", { class: "bilan-section" },
       h("h2", { class: "section-title" }, h("span", { class: "sw", style: { background: `var(${o.color})` } }), `${o.l} — ${year}`),
@@ -149,24 +157,24 @@ export async function render(page, { year, data, store, setSubtitle }) {
 
   const btnXls = h("button", { class: "btn", onclick: async () => {
     btnXls.disabled = true;
-    try { await exportExcel(year, tabs, b, comp); toast("Fichier Excel téléchargé"); }
+    try { await exportExcel(year, tabs, b, comp, achats); toast("Fichier Excel téléchargé"); }
     catch (e) { console.error(e); toast("Export Excel impossible", "error"); }
     btnXls.disabled = false;
   } }, h("span", { html: icon("excel").innerHTML, style: { display: "inline-flex" } }), "Exporter Excel");
 
   const btnPdf = h("button", { class: "btn primary", title: "Rapport A4 paysage, prêt pour une réunion", onclick: async () => {
     btnPdf.disabled = true;
-    try { await imprimerRapport(year, data, store); }
+    try { await imprimerRapport(year, data, store, achats); }
     catch (e) { console.error(e); toast("Impossible de préparer le PDF", "error"); }
     btnPdf.disabled = false;
   } }, h("span", { html: icon("print").innerHTML, style: { display: "inline-flex" } }), "Exporter en PDF");
 
   page.append(
-    h("div", { class: "toolbar no-print" }, h("div", { class: "chips" }, ONGLETS.map((o) => chips[o.k])),
+    h("div", { class: "toolbar no-print" }, h("div", { class: "chips" }, onglets.map((o) => chips[o.k])),
       h("div", { style: { display: "flex", gap: "8px" } }, btnXls,
         btnPdf)),
     comp ? carteComparaison(year, t, comp) : null,
-    ...ONGLETS.map((o) => els[o.k]));
+    ...onglets.map((o) => els[o.k]));
   choisir(actif);
   return null;
 }

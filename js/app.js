@@ -1,5 +1,6 @@
 // Point d'entrée : connexion, mise en page, navigation (#/page), choix de l'année.
 import { configOk } from "./firebase-config.js";
+import { UID_ACHETEUR } from "./metier.js";
 import { h, icon, pref, toast } from "./ui.js";
 import { demarrerMisesAJour } from "./maj.js";
 import { blocRegles } from "./views/commun.js";
@@ -23,6 +24,9 @@ const ROUTES = {
   vacances: { title: "Vacances", icon: "vacances", color: "--c-vacances", view: () => import("./views/saisie-vacances.js") },
   menus: { title: "Menus", icon: "menu", color: "--c-gouters", view: () => import("./views/menus.js") },
   "menus-vacances": { title: "Menus vacances", icon: "menu", color: "--c-vacances", view: () => import("./views/menus.js").then((m) => ({ render: m.renderVacances })) },
+  "achats-saisie": { title: "Saisie facture", icon: "facture", color: "--c-achats", acheteur: true, view: () => import("./views/achats-saisie.js") },
+  achats: { title: "Achats saisis", icon: "liste", acheteur: true, view: () => import("./views/achats-liste.js") },
+  "ma-cantine": { title: "Ma cantine", icon: "cantine", acheteur: true, view: () => import("./views/ma-cantine.js") },
   parametres: { title: "Paramètres", icon: "settings", view: () => import("./views/parametres.js") },
 };
 
@@ -66,6 +70,9 @@ async function boot() {
   });
 }
 
+/** Le compte connecté est-il le compte acheteur (suivi des achats EGalim) ? */
+const acheteur = () => state.user?.uid === UID_ACHETEUR;
+
 function renderShell(user) {
   state.user = user;
   const nav = (key) => {
@@ -86,7 +93,8 @@ function renderShell(user) {
     h("nav", { class: "nav" },
       h("div", { class: "nav-title" }, "Vue d'ensemble"), nav("tableau-de-bord"), nav("bilan"),
       h("div", { class: "nav-title" }, "Saisie"), nav("repas"), nav("mercredis"), nav("vacances"),
-      h("div", { class: "nav-title" }, "Cuisine"), nav("menus"), nav("menus-vacances")),
+      h("div", { class: "nav-title" }, "Cuisine"), nav("menus"), nav("menus-vacances"),
+      acheteur() ? [h("div", { class: "nav-title" }, "Achats"), nav("achats-saisie"), nav("achats"), nav("ma-cantine")] : null),
     h("div", { class: "spacer" }),
     h("div", { class: "account nav" },
       h("div", { class: "email", title: user.email }, user.email),
@@ -147,7 +155,7 @@ function setYear(y) {
 async function navigate() {
   if (!state.shell) return;
   const key = location.hash.replace(/^#\/?/, "").split("?")[0];
-  if (!ROUTES[key]) { location.replace("#/tableau-de-bord"); return; }
+  if (!ROUTES[key] || (ROUTES[key].acheteur && !acheteur())) { location.replace("#/tableau-de-bord"); return; }
   const id = ++state.renderId;
   await leave();
   const r = ROUTES[key];
@@ -167,7 +175,7 @@ async function navigate() {
     const page = h("div", { class: "page" });
     s.content.replaceChildren(page);
     state.current = (await render(page, {
-      year: state.year, data, store, auth,
+      year: state.year, data, store, auth, acheteur: acheteur(),
       setSubtitle: (t) => { s.subtitle.textContent = t; },
       reload: () => navigate(),
     })) || null;

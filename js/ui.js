@@ -46,6 +46,14 @@ export const ICONS = {
   trend: P('<path d="M23 6l-9.5 9.5-5-5L1 18"/><path d="M17 6h6v6"/>'),
   menu: P('<rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h5"/>'),
   shield: P('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'),
+  facture: P('<path d="M5 3h14v18l-2.5-1.5L14 21l-2-1.5L10 21l-2.5-1.5L5 21z"/><path d="M9 8h6M9 12h6M9 16h3"/>'),
+  liste: P('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>'),
+  cantine: P('<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M12 13v5M9.5 15.5L12 18l2.5-2.5"/>'),
+  loupe: P('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/><path d="M11 8v6M8 11h6"/>'),
+  plus: P('<path d="M12 5v14M5 12h14"/>'),
+  trash: P('<path d="M4 7h16M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
+  x: P('<path d="M6 6l12 12M18 6L6 18"/>'),
+  tag: P('<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>'),
 };
 export const icon = (name, cls = "") => h("span", { class: `i ${cls}`, html: ICONS[name] || "", style: { display: "inline-flex" } });
 
@@ -102,3 +110,28 @@ export const pref = {
   get(k, def) { try { return JSON.parse(localStorage.getItem("eff." + k)) ?? def; } catch { return def; } },
   set(k, v) { try { localStorage.setItem("eff." + k, JSON.stringify(v)); } catch { /* ignoré */ } },
 };
+
+/** Petite fenêtre de saisie d'un texte. Renvoie le texte (sans espaces autour) ou null si annulé. */
+export function demander(titre, texte, { valeur = "", ok = "Valider", placeholder = "" } = {}) {
+  return new Promise((resolve) => {
+    const champ = h("input", { class: "input", value: valeur, placeholder, autocomplete: "off" });
+    const close = (v) => { back.remove(); document.removeEventListener("keydown", onKey); resolve(v); };
+    const valider = () => { const v = champ.value.trim(); if (v) close(v); else champ.focus(); };
+    const onKey = (e) => { if (e.key === "Escape") close(null); if (e.key === "Enter") valider(); };
+    const back = h("div", { class: "modal-back", onclick: (e) => e.target === back && close(null) },
+      h("div", { class: "modal card", role: "dialog", "aria-modal": "true" },
+        h("h3", {}, titre), texte ? h("p", {}, texte) : null, champ,
+        h("div", { class: "actions" },
+          h("button", { class: "btn", onclick: () => close(null) }, "Annuler"),
+          h("button", { class: "btn primary", onclick: valider }, ok))));
+    document.body.append(back);
+    document.addEventListener("keydown", onKey);
+    champ.focus(); champ.select();
+  });
+}
+
+/** Montant en euros : « 1 234,50 € » (2 décimales). */
+const nfEur = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const eur = (n) => `${nfEur.format(n || 0)} €`;
+/** Pourcentage « 43,4 % » à partir d'un ratio (0,434). null → « – ». */
+export const pct = (r, dec = 1) => (r == null ? "–" : `${new Intl.NumberFormat("fr-FR", { minimumFractionDigits: dec, maximumFractionDigits: dec }).format(r * 100)} %`);

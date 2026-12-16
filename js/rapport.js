@@ -1,6 +1,6 @@
-// Rapport PDF du bilan annuel : A4 paysage, 5 pages, pensé pour être présenté en réunion.
+// Rapport PDF du bilan annuel : A4 paysage, 5 pages (6 pour le compte acheteur), pensé pour être présenté en réunion.
 //   1. Synthèse (indicateurs, repas par mois, répartition, comparaison avec l'année précédente)
-//   2. Repas  3. Goûters  4. Mercredis  5. Vacances
+//   2. Repas  3. Goûters  4. Mercredis  5. Vacances  6. Achats EGalim (si fourni)
 // Le rapport est construit dans une <div class="rapport"> invisible à l'écran, puis imprimé
 // (le navigateur propose « Enregistrer au format PDF »).
 import { h, fmt } from "./ui.js";
@@ -8,6 +8,9 @@ import { MOIS, MOIS_COURT, REPAS, PERIODES } from "./metier.js";
 import { bilan, variation, comparaison, libelleN1, lignesComparaison } from "./calcul.js";
 import { tableaux } from "./tableaux.js";
 import { long, short, today } from "./dates.js";
+import { LIGNES_BILAN } from "./achats/egalim.js";
+import { valeur, valeur2, COLONNES_MOIS } from "./achats/bilan-achats.js";
+import { eur, pct } from "./ui.js";
 
 // Couleurs « papier » (le site est en thème sombre, le rapport est imprimé sur fond blanc).
 const C = {
@@ -83,7 +86,7 @@ function page({ num, total, annee, titre, section, sousTitre, couleur, edition }
 }
 
 // ---------- Construction du rapport ----------
-export async function construireRapport(annee, data, dataPrec) {
+export async function construireRapport(annee, data, dataPrec, achats = null) {
   const b = bilan(data);
   const t = b.totaux;
   const tabs = tableaux(b, data);
@@ -94,7 +97,7 @@ export async function construireRapport(annee, data, dataPrec) {
   const edition = long(today());
   const derniere = [...data.scolaire, ...data.mercredis, ...data.vacances].map((d) => d.date).sort().at(-1);
   const libN1 = comp ? libelleN1(annee, comp) : "";
-  const total = 5;
+  const total = achats ? 6 : 5;
   const base = { total, annee, edition };
 
   // --- Graphiques ---
@@ -235,14 +238,43 @@ export async function construireRapport(annee, data, dataPrec) {
         h("div", { class: "r-legende" }, groupesVac.map((g) => h("span", {}, h("i", { style: { background: g.c } }), g.l)))),
       imgVac ? h("img", { class: "r-graph", src: imgVac, alt: "Repas par période" }) : null));
 
-  return h("div", { class: "rapport", "aria-hidden": "true" }, p1, p2, p3, p4, p5);
+  // --- Page 6 : achats EGalim (compte acheteur seulement) ---
+  const p6 = achats ? pageAchats({ ...base, num: 6 }, achats) : null;
+
+  return h("div", { class: "rapport", "aria-hidden": "true" }, p1, p2, p3, p4, p5, p6);
+}
+
+/** Page « Achats EGalim » : indicateurs du classeur « Manger bio & local 64 » et tableau mois par mois. */
+function pageAchats(base, res) {
+  const t = res.total;
+  const kpiTxt = (label, val, couleur, pied) => h("div", { class: "r-kpi", style: { "--a": couleur } },
+    h("div", { class: "r-kpi-l" }, label), h("div", { class: "r-kpi-v" }, val), pied ? h("div", { class: "r-kpi-p" }, pied) : null);
+  const obj = (v, o) => (v == null ? "" : v >= o ? `objectif ${pct(o, 0)} atteint ✓` : `objectif ${pct(o, 0)} non atteint`);
+  const fmtCol = (c, v) => (v == null ? "–" : c.f === "pct" ? pct(v) : c.f === "n" ? fmt(v) : eur(v));
+  return page({ ...base, titre: "Achats EGalim", section: "Achats", couleur: "#db2777",
+    sousTitre: `Du 1er janvier au ${long(res.arret)} (dernière facture saisie) — coût par repas calculé sur ${fmt(t.repas)} repas et goûters` },
+  h("div", { class: "r-kpis" },
+    kpiTxt("Achats alimentaires HT", eur(t.total), "#db2777", `${eur(t.ttc)} TTC`),
+    kpiTxt("Coût denrées / repas", t.coutRepas == null ? "–" : eur(t.coutRepas), C.scolaire, `${t.coutRepasTtc == null ? "–" : eur(t.coutRepasTtc)} TTC`),
+    kpiTxt("Produits bio", pct(t.pBio), C.gouters, obj(t.pBio, 0.2)),
+    kpiTxt("Produits durables EGalim", pct(t.pDurable), C.vacances, obj(t.pDurable, 0.5))),
+  h("div", { class: "r-achats" },
+    h("table", { class: "r-table r-ind" },
+      h("thead", {}, h("tr", {}, h("th", {}, "Indicateur"), h("th", {}, "Valeur"), h("th", {}, "Montant"))),
+      h("tbody", {}, LIGNES_BILAN.filter((l) => !l.g).map((l) => h("tr", { class: l.fort ? "fort" : "" },
+        h("td", {}, l.l), h("td", {}, valeur(l, t)), h("td", {}, valeur2(l, t)))))),
+    h("table", { class: "r-table r-mois" },
+      h("thead", {}, h("tr", {}, h("th", {}, "Mois"), COLONNES_MOIS.map((c) => h("th", {}, c.l)))),
+      h("tbody", {}, res.parMois.slice(0, res.moisArret + 1).map((ind, i) => h("tr", { class: ind.nb ? "" : "vide" },
+        h("td", {}, MOIS[i]), COLONNES_MOIS.map((c) => h("td", {}, fmtCol(c, c.v(ind))))))),
+      h("tfoot", {}, h("tr", {}, h("td", {}, "Total"), COLONNES_MOIS.map((c) => h("td", {}, fmtCol(c, c.v(t)))))))));
 }
 
 /** Construit le rapport puis ouvre la fenêtre d'impression (→ « Enregistrer au format PDF »). */
-export async function imprimerRapport(annee, data, store) {
+export async function imprimerRapport(annee, data, store, achats = null) {
   const prec = await store.loadYear(annee - 1).catch(() => null);
   const aDesDonnees = prec && (prec.scolaire.length + prec.mercredis.length + prec.vacances.length) > 0;
-  const el = await construireRapport(annee, data, aDesDonnees ? prec : null);
+  const el = await construireRapport(annee, data, aDesDonnees ? prec : null, achats);
   document.querySelector(".rapport")?.remove();
   document.body.append(el);
   await Promise.all([...el.querySelectorAll("img")].map((i) => i.decode().catch(() => {})));

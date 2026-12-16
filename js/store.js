@@ -76,13 +76,23 @@ export async function importAll(json, onProgress = () => {}) {
       if (/^20\d\d-[01]\d$/.test(m.mois || "")) ops.push([doc(db, col, m.mois), docMenu(m)]);
     }
   }
+  for (const f of json.achats || []) {
+    if (/^20\d\d-[01]\d-[0-3]\d_[A-Za-z0-9]{4,32}$/.test(f.id || "") && f.id.startsWith(f.date)) ops.push([doc(db, "achats", f.id), docAchat(f)]);
+  }
   for (let i = 0; i < ops.length; i += 400) {
     const batch = writeBatch(db);
     for (const [ref, data] of ops.slice(i, i + 400)) batch.set(ref, data);
     await batch.commit();
     onProgress(Math.min(ops.length, i + 400) / ops.length);
   }
+  if (Array.isArray(json.fournisseurs) && json.fournisseurs.length) { // liste des fournisseurs (fichier de reprise des achats)
+    const cfg = (await chargerConfigAchats()) || {};
+    const noms = new Map((cfg.fournisseurs || []).map((f) => [f.toUpperCase(), f]));
+    for (const f of json.fournisseurs) { const n = String(f).trim().replace(/\s+/g, " "); if (n && !noms.has(n.toUpperCase())) noms.set(n.toUpperCase(), n); }
+    await enregistrerConfigAchats({ fournisseurs: [...noms.values()].slice(0, 500), cantineId: cfg.cantineId || 39838 });
+  }
   cache.clear();
+  cacheAchats.clear();
   return ops.length;
 }
 
@@ -93,8 +103,11 @@ export async function exportAll() {
   const [scolaire, mercredis, vacances, periodes] = await Promise.all(["scolaire", "mercredis", "vacances", "periodes"].map(all));
   // null si les règles des menus ne sont pas encore publiées
   const [menus, menusVacances] = await Promise.all(["menus", "menusVacances"].map((col) => listerMenus(col).catch(() => null)));
+  // Achats : seulement pour le compte acheteur (null pour l'autre compte, refusé par les règles)
+  const achats = await getDocs(collection(db, "achats")).then((s) => s.docs.map((d) => ({ id: d.id, ...clean(d.data()) }))
+    .sort((a, b) => (a.id < b.id ? -1 : 1))).catch(() => null);
   return { format: "effectifs-v1", genere: new Date().toISOString(), scolaire, mercredis, vacances, periodes,
-    ...(menus ? { menus } : {}), ...(menusVacances ? { menusVacances } : {}) };
+    ...(menus ? { menus } : {}), ...(menusVacances ? { menusVacances } : {}), ...(achats ? { achats } : {}) };
 }
 
 export const clearCache = () => cache.clear();
@@ -144,6 +157,7 @@ export async function restaurerTout(json, onProgress = () => {}) {
     ...actuel.periodes.filter((p) => !garder.periodes.has(`${p.annee}-${p.periode}`)).map((p) => doc(db, "periodes", `${p.annee}-${p.periode}`)),
     ...["menus", "menusVacances"].flatMap((col) => (json[col] && actuel[col]
       ? actuel[col].filter((m) => !json[col].some((x) => x.mois === m.mois)).map((m) => doc(db, col, m.mois)) : [])),
+    ...(json.achats && actuel.achats ? actuel.achats.filter((f) => !json.achats.some((x) => x.id === f.id)).map((f) => doc(db, "achats", f.id)) : []),
   ];
   const n = await importAll(json, (p) => onProgress(p * 0.8));
   for (let i = 0; i < aSupprimer.length; i += 400) {
@@ -234,4 +248,60 @@ export async function creerEpack(id, entree) {
 }
 export async function supprimerEpack(id) {
   await deleteDoc(doc(db, "epackHistorique", id));
+}
+
+// ---------------------------------------------------------------------------
+// Suivi des achats EGalim (réservé au compte acheteur, voir firestore.rules) — format dans js/achats/egalim.js.
+//   achats/{AAAA-MM-JJ_xxxxxxxx}   une facture : date, fournisseur, lignes [{ c, d, ht, l }], hist?, exporte?
+//   achatsConfig/params            fournisseurs (liste), cantineId (identifiant Ma cantine)
+const cacheAchats = new Map(); // année -> factures
+const docAchat = (f) => ({
+  date: f.date, fournisseur: f.fournisseur, lignes: f.lignes,
+  ...(f.hist ? { hist: true } : {}), ...(f.exporte ? { exporte: f.exporte } : {}), maj: serverTimestamp(),
+});
+const oublierAchats = (date) => cacheAchats.delete(Number(String(date).slice(0, 4)));
+
+export async function chargerAchatsPeriode(debut, fin) {
+  const snap = await getDocs(query(collection(db, "achats"), where("date", ">=", debut), where("date", "<=", fin)));
+  return snap.docs.map((d) => ({ id: d.id, ...clean(d.data()) })).sort((a, b) => (a.id < b.id ? -1 : 1));
+}
+export async function chargerAchats(annee, { force = false } = {}) {
+  if (!force && cacheAchats.has(annee)) return cacheAchats.get(annee);
+  const l = await chargerAchatsPeriode(`${annee}-01-01`, `${annee}-12-31`);
+  cacheAchats.set(annee, l);
+  return l;
+}
+export async function enregistrerFacture(f) {
+  await setDoc(doc(db, "achats", f.id), docAchat(f));
+  oublierAchats(f.date);
+}
+/** Retire des lignes : `parFacture` = Map(facture → indices à retirer). Facture vide = supprimée. */
+export async function supprimerLignesAchats(parFacture) {
+  const ops = [];
+  for (const [f, indices] of parFacture) {
+    const reste = f.lignes.filter((_, i) => !indices.has(i));
+    ops.push(reste.length ? ["set", doc(db, "achats", f.id), docAchat({ ...f, lignes: reste })] : ["del", doc(db, "achats", f.id)]);
+  }
+  for (let i = 0; i < ops.length; i += 400) {
+    const batch = writeBatch(db);
+    for (const [op, ref, data] of ops.slice(i, i + 400)) op === "del" ? batch.delete(ref) : batch.set(ref, data);
+    await batch.commit();
+  }
+  for (const [f] of parFacture) oublierAchats(f.date);
+}
+/** Note la date d'export « Ma cantine » sur les factures exportées. */
+export async function marquerExportees(factures, date) {
+  for (let i = 0; i < factures.length; i += 400) {
+    const batch = writeBatch(db);
+    for (const f of factures.slice(i, i + 400)) batch.set(doc(db, "achats", f.id), docAchat({ ...f, exporte: date }));
+    await batch.commit();
+  }
+  for (const f of factures) oublierAchats(f.date);
+}
+export async function chargerConfigAchats() {
+  const snap = await getDoc(doc(db, "achatsConfig", "params"));
+  return snap.exists() ? clean(snap.data()) : null;
+}
+export async function enregistrerConfigAchats(cfg) {
+  await setDoc(doc(db, "achatsConfig", "params"), { fournisseurs: cfg.fournisseurs, cantineId: cfg.cantineId, maj: serverTimestamp() });
 }

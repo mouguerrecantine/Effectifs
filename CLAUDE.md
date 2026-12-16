@@ -12,6 +12,7 @@ Nom affiché du site : **« Outils cuisine »** (menus, titre d'onglet, connexio
 |---|---|
 | Hébergement | GitHub Pages, dépôt **public** `mouguerrecantine/Effectifs`, branche `main`, racine `/` |
 | Données / connexion | Firebase (Spark gratuit) : Firestore + Authentication e-mail/mot de passe |
+| Achats EGalim | Outils **réservés au compte acheteur** (`UID_ACHETEUR` = `U6kvmRU7vlNwCJV3xCN8eq5rRDu2` dans `js/metier.js`, `isAcheteur()` des règles) : menu « Achats », onglet du bilan, fournisseurs. Identifié par UID (jamais l'e-mail dans le dépôt public) |
 | Utilisateurs | **Deux comptes autorisés** (UID `U6kvmRU7vlNwCJV3xCN8eq5rRDu2` et `MoEwhR3kINX6N1ZTkMFUGWtNVXb2`, liste dans `isOwner()` de `firestore.rules`), créés à la main dans la console Firebase. Pas d'inscription depuis le site |
 | Bilans | Par **année civile** (2025, 2026, 2027…) — plus d'années scolaires « 2025-2026 » |
 | Colonne « Adultes » (repas écoles) | **Retirée** de l'interface (jamais utilisée). Champ `repasAdultes` encore écrit à 0 par `store.js` car exigé par les règles publiées. Les seuls « adultes » restants : pique-nique adultes (vacances) |
@@ -68,12 +69,18 @@ js/views/menus.js        page « Menus » : édition, popups « + », appui long
 css/menus.css            styles du menu (couleurs explicites, pas de color-mix : html2canvas) + outils d'édition
 assets/menus/            logos des labels (fait maison, bio, bio & local, poisson frais, Herriko) + mairie, Ecocert, TBE
 js/vendor/html2canvas.min.js  export PNG du menu (html2canvas 1.4.1, chargé à la demande)
+js/achats/egalim.js      achats EGalim (pur) : labels, catégories Ma cantine, type/famille EGalim, indicateurs du Bilan, lignes Ma cantine
+js/achats/bilan-achats.js  calcul + onglet « Achats EGalim » du bilan (loupes mois par mois) + feuille Excel
+js/views/achats-*.js     Saisie facture, Achats saisis (liste/filtres/suppression), commun (fournisseurs, pastilles)
+js/views/ma-cantine.js   export de date à date au format MA CANTINE (Excel, « Enregistrer sous »)
+css/achats.css           styles des pages achats + onglet du bilan
+outils/extraire_achats.py  reprise de l'historique « Suivi achats » du classeur Indicateurs → JSON importable
 js/views/*.js            une page = un module exportant render(page, ctx)
 firestore.rules          règles de sécurité à coller dans la console (UID à remplacer)
 outils/extraire_excel.py conversion du .xlsm → donnees-initiales.json (importable)
 ```
 
-Contrat d'une vue : `render(page, { year, data, store, auth, setSubtitle, reload })` → retourne `null`
+Contrat d'une vue : `render(page, { year, data, store, auth, acheteur, setSubtitle, reload })` (`acheteur` = compte acheteur connecté) → retourne `null`
 ou `{ flush, pending, destroy }` (flush = enregistrer la saisie en attente avant de quitter la page).
 
 ## 4. Modèle de données Firestore
@@ -91,6 +98,8 @@ Un document **par jour**, identifiant = date `AAAA-MM-JJ` (pas de doublon possib
 | `menusVacances/{AAAA-MM}` | menus des vacances : même format que `menus` |
 | `imagesMenus/{id}` + `imagesMenusData/{id}` | images importées (décors, logos) : fiche (`nom, type, largeur, hauteur, taille`) + `data` (Bytes WebP ≤ 1000 px, < 1 Mo) |
 | `epackHistorique/{AAAA-MM_AAAAMMJJ-HHMMSS}` | fichiers Epack téléchargés : `mois, date, nb, lignes[{d, m: S|G, p, t}], type?: "vacances"` (≤ 400, création/suppression seulement) |
+| `achats/{AAAA-MM-JJ_xxxx}` | une facture (fournisseur + date) : `date, fournisseur, lignes[{c: catégorie, d: désignation, ht: € HT (négatif = avoir), l[labels]}], hist?` (historique repris : lignes `{t: type, f: famille, ht}`), `exporte?` (date du dernier export Ma cantine) — acheteur seulement |
+| `achatsConfig/params` | `fournisseurs[]` (≤ 500), `cantineId` (39838 par défaut) |
 | `config/menus` | logos de la mise en page : `gauche, droite, pied` (ids `asset:…` ou `img:<id>`) + `masques` (plats retirés de la bibliothèque) |
 
 Tous les documents ont `date` (string) et `maj` (serverTimestamp). Chargement par année :
@@ -218,6 +227,23 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et 
    sont mises « Hors vacances » d'office (aucune période connue dans le mois = toutes « Menu »). Bibliothèque de plats et
    mémoires (températures, étiquettes diet) **communes** aux deux pages ; logos et images communs. Historique Epack séparé
    (`type: "vacances"` dans `epackHistorique`). Fichiers exportés : `Menus_vacances_AAAA-MM` (.pdf/.png/.pptx).
+10. **Achats** (groupe visible du seul acheteur ; routes `achats-saisie`, `achats`, `ma-cantine`, sinon redirection) — reprend le
+   tableau CALCUL du « PROGRAMME SAISI DES ACHATS EGALIM ». **Saisie facture** : date, fournisseur (liste + « Nouveau
+   fournisseur… »), puis un bloc par catégorie Ma cantine (Désignation, Coût HT, bulle → popup des 10 labels à cocher :
+   BIO, LABEL_ROUGE, AOCAOP, IGP, HVE, PECHE_DURABLE, RUP, FERMIER, FRANCE, LOCAL ; aucun ou plusieurs ; type EGalim affiché),
+   « + Ajouter une autre catégorie », « Enregistrer et envoyer ». Brouillon gardé dans le navigateur. Avoirs (montants négatifs) acceptés.
+   Type EGalim : bio > SIQO (LR/AOP/IGP) > HVE/fermier/pêche durable > local > conventionnel (± « ET local ») ;
+   **macro corrigée** : FERMIER compte dans « HVE + fermier + pêche durable » ; viande sans FRANCE ni LOCAL = « Viandes et volailles hors FR ».
+   **Achats saisis** : filtres (dates, fournisseur, catégorie, type, recherche), total, sélection multiple, suppression.
+   **Ma cantine** : période de date à date (raccourcis), aperçu, export `MA_CANTINE_AAAA-MM-JJ.xlsx` feuille « MA CANTINE » (colonnes
+   de la macro : cantine_id, description, fournisseur, date, prix_ht, famille_produits, caracteristiques, definition_local) ;
+   les factures exportées sont marquées « Exportée le … » (avertissement si réexport, option pour les exclure). Lignes
+   historiques jamais exportées. Paramètres : carte « Fournisseurs » (ajout, renommage, suppression, cantine_id).
+   **Bilan annuel → onglet « Achats EGalim »** (acheteur seulement) : formules de la page Bilan du classeur « Indicateurs achats
+   bioLocal_egalim » (total HT/TTC ×1,055, coût denrées / repas, bio, bio local, SIQO, HVE…, local, durables ≥ 50 %, bio ≥ 20 %,
+   viandes/poissons EGalim), du 1er janvier à la **dernière facture saisie** ; nombre de repas = **repas + goûters de toutes les activités
+   du site** sur la même période ; **loupe** sur chaque indicateur = détail mois par mois. + feuille Excel « Achats EGalim »
+   + **page 6 du PDF**.
 7. **Paramètres** — sauvegardes, import JSON, compte, règles Firebase, et **« Clé API Gemini »** (utilisée par Epack) : saisie par l'utilisateur,
    stockée **uniquement dans le navigateur** (`localStorage` `eff.cleApi.<uid>`, `js/cle-api.js` : `lireCleApi(uid)`),
    jamais envoyée à Firebase ni incluse dans les sauvegardes ; affichage masqué (4 derniers caractères). Pas de choix de
@@ -287,6 +313,11 @@ Corrections automatiques appliquées :
   ⇒ les totaux Toussaint 2025 et Juillet 2026 de l'Excel étaient gonflés par ces doublons.
 - Goûters mercredis janv.–juil. 2026 tapés à la main dans l'Excel → désormais calculés.
 - Colonne « jour travaillé » ignorée (calcul automatique).
+
+Historique des achats 2026 : `python3 outils/extraire_achats.py Indicateurs.xlsx donnees-achats.json [PROGRAMME.xlsm]`
+puis Paramètres > Importer (lignes marquées historiques, id stable par date + fournisseur → réimport sans doublon).
+Corrections : dates en texte (« 0202-03-25 »), année mal tapée (2025 au milieu de 2026 → année du classeur), noms de
+fournisseurs normalisés, lignes sans montant ignorées. Résultat : 2 105 lignes, 198 731,44 € HT = total du classeur.
 
 ## 9 bis. Mises à jour automatiques (site installé ou non)
 
