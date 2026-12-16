@@ -4,7 +4,7 @@ import { weekday, dayMonth } from "./dates.js";
 
 /**
  * cols : [{ k, l, group }] (champ saisi) ou [{ total: (valeurs) => n, l, group }] (colonne calculée)
- * rows : [{ date, values|null, tag?, muted? }]
+ * rows : [{ date, values|null, tag?, muted?, today? }] (today = ligne du jour, surlignée ; focusToday() y amène le curseur)
  * onSave(date, valeurs) -> Promise ; onChange(lignes remplies)
  */
 export function createGrid({ cols, rows, groups = {}, onSave, onChange = () => {} }) {
@@ -48,8 +48,9 @@ export function createGrid({ cols, rows, groups = {}, onSave, onChange = () => {
 
   lines.forEach((line, r) => {
     const status = h("span", { class: "st" });
-    const tr = h("tr", { class: line.muted ? "muted" : "", style: { animationDelay: `${Math.min(r, 25) * 18}ms` } },
+    const tr = h("tr", { class: [line.muted ? "muted" : "", line.today ? "today" : ""].join(" ").trim(), style: { animationDelay: `${Math.min(r, 25) * 18}ms` } },
       h("td", { class: "date" }, h("span", { class: "wd" }, weekday(line.date)), dayMonth(line.date),
+        line.today ? h("span", { class: "tag auj" }, "Aujourd'hui") : null,
         line.tag ? h("span", { class: "tag" }, line.tag) : null));
     cols.forEach((c, j) => {
       if (c.k) {
@@ -151,5 +152,14 @@ export function createGrid({ cols, rows, groups = {}, onSave, onChange = () => {
   const flush = () => Promise.all(lines.filter((l) => l.timer).map(save));
   const pending = () => lines.some((l) => l.timer || l.state === "saving");
 
-  return { el, flush, pending };
+  /** Fait défiler jusqu'à la ligne du jour (centrée) et place le curseur dans sa 1re case. */
+  function focusToday() {
+    const line = lines.find((l) => l.today);
+    if (!line || !line.tr.isConnected) return false;
+    line.tr.scrollIntoView({ block: "center", behavior: "instant" });
+    line.inputs[0]?.focus({ preventScroll: true });
+    return true;
+  }
+
+  return { el, flush, pending, focusToday };
 }

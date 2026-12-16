@@ -181,6 +181,18 @@ service cloud.firestore {
         && request.resource.data.maj == request.time;
     }
 
+    // France Agrimer (fruits et lait à l'école) : effectifs par école et par cycle, un document par jour.
+    // Réservé au compte acheteur.
+    match /agrimer/{id} {
+      allow read, delete: if isAcheteur();
+      allow create, update: if isAcheteur() && okDay(id)
+        && request.resource.data.keys().hasOnly(['date', 'b1', 'b2', 'b3', 'e1', 'e2', 'e3', 'p1', 'p2', 'p3', 'maj'])
+        && request.resource.data.keys().hasAll(['b1', 'b2', 'b3', 'e1', 'e2', 'e3', 'p1', 'p2', 'p3'])
+        && n(request.resource.data.b1) && n(request.resource.data.b2) && n(request.resource.data.b3)
+        && n(request.resource.data.e1) && n(request.resource.data.e2) && n(request.resource.data.e3)
+        && n(request.resource.data.p1) && n(request.resource.data.p2) && n(request.resource.data.p3);
+    }
+
     // Tout le reste : interdit.
     match /{document=**} {
       allow read, write: if false;

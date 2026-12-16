@@ -13,6 +13,7 @@ Nom affiché du site : **« Outils cuisine »** (menus, titre d'onglet, connexio
 | Hébergement | GitHub Pages, dépôt **public** `mouguerrecantine/Effectifs`, branche `main`, racine `/` |
 | Données / connexion | Firebase (Spark gratuit) : Firestore + Authentication e-mail/mot de passe |
 | Achats EGalim | Outils **réservés au compte acheteur** (`UID_ACHETEUR` = `U6kvmRU7vlNwCJV3xCN8eq5rRDu2` dans `js/metier.js`, `isAcheteur()` des règles) : menu « Achats », onglet du bilan, fournisseurs, écriture/suppression des achats. L'autre compte peut **lire** `achats` (carte « Achats EGalim » du tableau de bord + onglet « Achats EGalim » du bilan avec loupes, feuille Excel, page 6 du PDF ; jamais de bouton de saisie) ; `store.js` (`estAcheteur`) n'écrit jamais d'achats/fournisseurs depuis l'autre compte (import, restauration). Identifié par UID (jamais l'e-mail dans le dépôt public) |
+| France Agrimer | Outil **à part, réservé au compte acheteur** (bloc « France Agrimer » du menu : Tableaux de saisie + Bilan). Ses chiffres ne sont **jamais** repris dans le tableau de bord ni le bilan annuel |
 | Utilisateurs | **Deux comptes autorisés** (UID `U6kvmRU7vlNwCJV3xCN8eq5rRDu2` et `MoEwhR3kINX6N1ZTkMFUGWtNVXb2`, liste dans `isOwner()` de `firestore.rules`), créés à la main dans la console Firebase. Pas d'inscription depuis le site |
 | Bilans | Par **année civile** (2025, 2026, 2027…) — plus d'années scolaires « 2025-2026 » |
 | Colonne « Adultes » (repas écoles) | **Retirée** de l'interface (jamais utilisée). Champ `repasAdultes` encore écrit à 0 par `store.js` car exigé par les règles publiées. Les seuls « adultes » restants : pique-nique adultes (vacances) |
@@ -75,6 +76,12 @@ js/views/achats-*.js     Saisie facture, Achats saisis (liste/filtres/suppressio
 js/views/ma-cantine.js   export de date à date au format MA CANTINE (Excel, « Enregistrer sous »)
 css/achats.css           styles des pages achats + onglet du bilan
 outils/extraire_achats.py  reprise de l'historique « Suivi achats » du classeur Indicateurs → JSON importable
+js/agrimer/calcul.js     France Agrimer (pur) : écoles, cycles, 4 moyennes du classeur, statsMois, bilanAgrimer, jourGrise
+js/agrimer/export.js     classeur Excel France Agrimer (Synthèse, Par école, une feuille par mois au format d'origine)
+js/xlsx.js               générateur .xlsx mis en forme générique (styles, formats de nombre, plusieurs feuilles, figer, pied de page)
+js/views/agrimer-saisie.js, agrimer-bilan.js   pages « Tableaux de saisie » et « Bilan » de France Agrimer
+css/agrimer.css          styles France Agrimer (sous-onglets des écoles, bilan, fenêtre d'export)
+outils/extraire_agrimer.py reprise du classeur « CALCULATEUR EFFECTIFS » (France Agrimer) → JSON importable
 js/views/*.js            une page = un module exportant render(page, ctx)
 firestore.rules          règles de sécurité à coller dans la console (UID à remplacer)
 outils/extraire_excel.py conversion du .xlsm → donnees-initiales.json (importable)
@@ -99,6 +106,7 @@ Un document **par jour**, identifiant = date `AAAA-MM-JJ` (pas de doublon possib
 | `imagesMenus/{id}` + `imagesMenusData/{id}` | images importées (décors, logos) : fiche (`nom, type, largeur, hauteur, taille`) + `data` (Bytes WebP ≤ 1000 px, < 1 Mo) |
 | `epackHistorique/{AAAA-MM_AAAAMMJJ-HHMMSS}` | fichiers Epack téléchargés : `mois, date, nb, lignes[{d, m: S|G, p, t}], type?: "vacances"` (≤ 400, création/suppression seulement) |
 | `achats/{AAAA-MM-JJ_xxxx}` | une facture (fournisseur + date) : `date, fournisseur, lignes[{c: catégorie, d: désignation, ht: € HT (négatif = avoir), l[labels]}], hist?` (historique repris : lignes `{t: type, f: famille, ht}`), `exporte?` (date du dernier export Ma cantine) — acheteur seulement |
+| `agrimer/{AAAA-MM-JJ}` | France Agrimer, un document par jour (3 écoles) : `date, b1, b2, b3` (Bourg cycles 1-3), `e1, e2, e3` (Elizaberry), `p1, p2, p3` (Port) ; jour tout à 0 = supprimé — acheteur seulement |
 | `achatsConfig/params` | `fournisseurs[]` (≤ 500), `cantineId` (39838 par défaut) |
 | `config/menus` | logos de la mise en page : `gauche, droite, pied` (ids `asset:…` ou `img:<id>`) + `masques` (plats retirés de la bibliothèque) |
 
@@ -125,7 +133,7 @@ Volume ≈ 450 docs/an → largement dans le quota gratuit.
 
 ## 6. Interface
 
-Barre latérale (Vue d'ensemble : Tableau de bord, Bilan annuel | Saisie : Repas & goûters, Mercredis, Vacances | Cuisine : Menus, Menus vacances | Achats (acheteur) | Paramètres, Déconnexion)
+Barre latérale (Vue d'ensemble : Tableau de bord, Bilan annuel | Saisie : Repas & goûters, Mercredis, Vacances | Cuisine : Menus, Menus vacances | Achats (acheteur) | France Agrimer (acheteur) : Tableaux de saisie, Bilan | Paramètres, Déconnexion)
 **Chaque bloc dans une bulle à fine bordure** (`bloc()` de `app.js`, `.nav-bloc`) teintée de sa couleur (`--bloc`), nom du groupe posé sur la ligne ;
 le bloc du compte (e-mail en titre) aussi ; panneau défilable si l'écran est trop bas ; sur mobile les bulles disparaissent (`display: contents`).
 **Rétractable** : bouton flèche rond (bord du panneau, à mi-hauteur) — clic ou glisser à gauche/droite ; replié, une bande
@@ -252,6 +260,25 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et 
    viandes/poissons EGalim), du 1er janvier à la **dernière facture saisie** ; nombre de repas = **repas + goûters de toutes les activités
    du site** sur la même période ; **loupe** sur chaque indicateur = détail mois par mois. + feuille Excel « Achats EGalim »
    + **page 6 du PDF**.
+11. **France Agrimer** (bloc du menu visible du seul acheteur ; routes `agrimer` et `agrimer-bilan`, sinon redirection ; libellé du menu =
+   `nav` de la route) — reprend le classeur « CALCULATEUR EFFECTIFS » (programme fruits et lait à l'école). Outil **à part** : rien dans le bilan général.
+   **Tableaux de saisie** : année = sélecteur du haut, pastilles de mois, **sous-onglets Bourg / Elizaberry / Port** (dernier choisi mémorisé,
+   `eff.agrimer.ecole`, nombre de jours saisis sur chaque onglet), grille de **tous les jours du mois** (Cycle 1, 2, 3, Total) ; mercredis, samedis,
+   dimanches (comme la macro « Nouveau mois »), jours fériés et vacances (`periodes`) **grisés mais saisissables** (cases en pointillés) ;
+   **ligne du jour** en couleur légère ambre + étiquette « Aujourd'hui », centrée à l'ouverture avec le curseur dans sa 1re case (`today` /
+   `focusToday()` de `grille.js`). Un document par jour regroupe les 3 écoles : l'enregistrement d'une école garde les chiffres des deux autres.
+   Indicateurs du mois en direct = les 4 moyennes + résumé de l'école (moyenne par cycle et du total).
+   **Formules** (`js/agrimer/calcul.js`, identiques à l'Excel) : moyenne du mois = moyenne des jours où le chiffre **n'est pas nul** ;
+   Bourg + Port Cycle 1 = b1 + p1, Cycle 2+3 = b2 + b3 + p2 + p3 ; Elizaberry Cycle 1 = e1, Cycle 2+3 = e2 + e3 ; **moyenne globale = moyenne
+   des moyennes mensuelles** (`MoyenneAutresFeuilles`), mois sans chiffre exclus. Détail par école : moyennes par cycle sur les jours où l'école a des chiffres.
+   **Bilan** (pas de sélecteur d'année en haut) : période « Du mois/année au mois/année » + raccourcis (années scolaires sept.→août, années civiles ;
+   mémorisée `eff.agrimer.periode`) ; 4 indicateurs globaux, tableau mois par mois (mois vides en « – ») + ligne « Moyenne globale », 3 cartes par école.
+   **Exporter Excel** : fenêtre de choix des mois (Toute la période / Mois saisis / Aucun) + options « Par école » et « une feuille par mois » →
+   `France_Agrimer_AAAA-MM[_AAAA-MM].xlsx` (`js/agrimer/export.js` + `js/xlsx.js`) : **Synthèse** (bandeau titre, en-têtes groupés colorés,
+   lignes zébrées, format 0.0, ligne globale vert clair, notes sur les formules), **Par école** (un bloc coloré par école : jours, moyennes C1/C2/C3/Total,
+   total servi), **une feuille par mois** (disposition d'origine : 3 blocs Bourg / Elizaberry / Port côte à côte, tous les jours, grisés comme la
+   saisie, moyennes du mois en haut, total / moyenne / jours servis en bas, en-têtes figés) ; impression A4 une page par feuille, pied de page paginé.
+   La moyenne globale du fichier porte sur les mois cochés.
 7. **Paramètres** — sauvegardes, import JSON, compte, règles Firebase, et **« Clé API Gemini »** (utilisée par Epack) : saisie par l'utilisateur,
    stockée **uniquement dans le navigateur** (`localStorage` `eff.cleApi.<uid>`, `js/cle-api.js` : `lireCleApi(uid)`),
    jamais envoyée à Firebase ni incluse dans les sauvegardes ; affichage masqué (4 derniers caractères). Pas de choix de
@@ -321,6 +348,12 @@ Corrections automatiques appliquées :
   ⇒ les totaux Toussaint 2025 et Juillet 2026 de l'Excel étaient gonflés par ces doublons.
 - Goûters mercredis janv.–juil. 2026 tapés à la main dans l'Excel → désormais calculés.
 - Colonne « jour travaillé » ignorée (calcul automatique).
+
+France Agrimer : `python3 outils/extraire_agrimer.py CALCULATEUR_EFFECTIFS.xlsm donnees-agrimer.json` puis Paramètres > Importer
+(compte acheteur ; l'autre compte reçoit « Ce fichier s'importe depuis le compte administrateur »). Les jours sont rangés par leur **vraie date** :
+la feuille « NOVEMBRE 2026 » contenait aussi les 1er–15 décembre (6 jours) → remis en décembre (la moyenne de novembre du classeur mélangeait
+les deux mois : 100,06 / 189,63 / 23,5 / 33,5 → nov. 100,2 / 190,2 / 23,7 / 34,1 et déc. 99,8 / 188,7 / 23,2 / 32,5). Résultat : 30 jours
+(sept. 9, oct. 5, nov. 10, déc. 6) ; septembre et octobre identiques au classeur. Sauvegardes / restauration incluent `agrimer` (acheteur).
 
 Historique des achats 2026 : `python3 outils/extraire_achats.py Indicateurs.xlsx donnees-achats.json [PROGRAMME.xlsm]`
 puis Paramètres > Importer (lignes marquées historiques, id stable par date + fournisseur → réimport sans doublon).

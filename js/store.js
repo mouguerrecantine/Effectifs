@@ -79,6 +79,9 @@ export async function importAll(json, onProgress = () => {}) {
       if (/^20\d\d-[01]\d$/.test(m.mois || "")) ops.push([doc(db, col, m.mois), docMenu(m)]);
     }
   }
+  for (const d of estAcheteur() ? json.agrimer || [] : []) {
+    if (/^20\d\d-[01]\d-[0-3]\d$/.test(d.date || "") && Object.values(numsAgrimer(d)).some((n) => n > 0)) ops.push([doc(db, "agrimer", d.date), { date: d.date, ...numsAgrimer(d), maj: serverTimestamp() }]);
+  }
   for (const f of estAcheteur() ? json.achats || [] : []) {
     if (/^20\d\d-[01]\d-[0-3]\d_[A-Za-z0-9]{4,32}$/.test(f.id || "") && f.id.startsWith(f.date)) ops.push([doc(db, "achats", f.id), docAchat(f)]);
   }
@@ -109,8 +112,10 @@ export async function exportAll() {
   // Achats : seulement pour le compte acheteur (null pour l'autre compte, refusé par les règles)
   const achats = await getDocs(collection(db, "achats")).then((s) => s.docs.map((d) => ({ id: d.id, ...clean(d.data()) }))
     .sort((a, b) => (a.id < b.id ? -1 : 1))).catch(() => null);
+  // France Agrimer : seulement pour le compte acheteur (null sinon)
+  const agrimer = estAcheteur() ? await getDocs(collection(db, "agrimer")).then((s) => s.docs.map((d) => clean(d.data())).sort(byDate)).catch(() => null) : null;
   return { format: "effectifs-v1", genere: new Date().toISOString(), scolaire, mercredis, vacances, periodes,
-    ...(menus ? { menus } : {}), ...(menusVacances ? { menusVacances } : {}), ...(achats ? { achats } : {}) };
+    ...(menus ? { menus } : {}), ...(menusVacances ? { menusVacances } : {}), ...(achats ? { achats } : {}), ...(agrimer ? { agrimer } : {}) };
 }
 
 export const clearCache = () => cache.clear();
@@ -160,6 +165,7 @@ export async function restaurerTout(json, onProgress = () => {}) {
     ...actuel.periodes.filter((p) => !garder.periodes.has(`${p.annee}-${p.periode}`)).map((p) => doc(db, "periodes", `${p.annee}-${p.periode}`)),
     ...["menus", "menusVacances"].flatMap((col) => (json[col] && actuel[col]
       ? actuel[col].filter((m) => !json[col].some((x) => x.mois === m.mois)).map((m) => doc(db, col, m.mois)) : [])),
+    ...(estAcheteur() && json.agrimer && actuel.agrimer ? actuel.agrimer.filter((d) => !json.agrimer.some((x) => x.date === d.date)).map((d) => doc(db, "agrimer", d.date)) : []),
     ...(estAcheteur() && json.achats && actuel.achats ? actuel.achats.filter((f) => !json.achats.some((x) => x.id === f.id)).map((f) => doc(db, "achats", f.id)) : []),
   ];
   const n = await importAll(json, (p) => onProgress(p * 0.8));
@@ -307,4 +313,23 @@ export async function chargerConfigAchats() {
 }
 export async function enregistrerConfigAchats(cfg) {
   await setDoc(doc(db, "achatsConfig", "params"), { fournisseurs: cfg.fournisseurs, cantineId: cfg.cantineId, maj: serverTimestamp() });
+}
+
+// ---------------------------------------------------------------------------
+// France Agrimer (compte acheteur seulement, voir firestore.rules) — calculs dans js/agrimer/calcul.js.
+//   agrimer/{AAAA-MM-JJ}   effectifs du jour : b1..b3 (Bourg), e1..e3 (Elizaberry), p1..p3 (Port) ; jour vide = supprimé
+const CHAMPS_AGRIMER = ["b1", "b2", "b3", "e1", "e2", "e3", "p1", "p2", "p3"];
+const numsAgrimer = (d) => Object.fromEntries(CHAMPS_AGRIMER.map((k) => [k, Math.min(5000, Math.max(0, Math.trunc(Number(d?.[k]) || 0)))]));
+
+export async function chargerAgrimer(debut, fin) {
+  const snap = await getDocs(query(collection(db, "agrimer"), where("date", ">=", debut), where("date", "<=", fin)));
+  return snap.docs.map((d) => clean(d.data())).sort(byDate);
+}
+/** Enregistre (ou supprime si tout est à 0) les effectifs d'un jour. */
+export async function enregistrerJourAgrimer(date, valeurs) {
+  const nums = numsAgrimer(valeurs);
+  const ref = doc(db, "agrimer", date);
+  if (Object.values(nums).every((n) => n === 0)) { await deleteDoc(ref); return null; }
+  await setDoc(ref, { date, ...nums, maj: serverTimestamp() });
+  return { date, ...nums };
 }

@@ -15,7 +15,7 @@ const DATE = /^20\d\d-[01]\d-[0-3]\d$/;
 export function valider(json) {
   if (json?.format !== "effectifs-v1") throw new Error("Ce fichier n'est pas une sauvegarde Outils cuisine.");
   for (const col of ["scolaire", "mercredis", "vacances"]) {
-    if (!Array.isArray(json[col]) && (Array.isArray(json.achats) || Array.isArray(json.fournisseurs))) json[col] = []; // fichier d'achats ou de fournisseurs seuls
+    if (!Array.isArray(json[col]) && (Array.isArray(json.achats) || Array.isArray(json.fournisseurs) || Array.isArray(json.agrimer))) json[col] = []; // fichier d'achats, de fournisseurs ou France Agrimer seul
     if (!Array.isArray(json[col])) throw new Error(`Section « ${col} » manquante.`);
     for (const d of json[col]) {
       if (!DATE.test(d.date)) throw new Error(`Date invalide dans « ${col} » : ${d.date}`);
@@ -27,11 +27,18 @@ export function valider(json) {
     if (!/^20\d\d-[01]\d-[0-3]\d_[A-Za-z0-9]{4,32}$/.test(f.id || "") || !f.id.startsWith(f.date) || !Array.isArray(f.lignes)
       || f.lignes.some((x) => typeof x.ht !== "number" || !Number.isFinite(x.ht))) throw new Error(`Achat invalide : ${f.id || "?"}`);
   }
+  if (json.agrimer != null) {
+    if (!Array.isArray(json.agrimer)) throw new Error("Section « agrimer » invalide.");
+    for (const d of json.agrimer) {
+      if (!DATE.test(d.date || "")) throw new Error(`Date invalide dans « agrimer » : ${d.date}`);
+      for (const k of ["b1", "b2", "b3", "e1", "e2", "e3", "p1", "p2", "p3"]) if (d[k] != null && !(Number.isInteger(d[k]) && d[k] >= 0 && d[k] <= 5000)) throw new Error(`Valeur invalide (France Agrimer ${d.date} ${k}).`);
+    }
+  }
   if (json.fournisseurs != null && !(Array.isArray(json.fournisseurs) && json.fournisseurs.every((f) => typeof f === "string" && f.trim() && f.length <= 120)))
     throw new Error("Liste de fournisseurs invalide.");
-  const all = [...json.scolaire, ...json.mercredis, ...json.vacances, ...(json.achats || [])].map((d) => d.date).sort();
+  const all = [...json.scolaire, ...json.mercredis, ...json.vacances, ...(json.achats || []), ...(json.agrimer || [])].map((d) => d.date).sort();
   return { n: { scolaire: json.scolaire.length, mercredis: json.mercredis.length, vacances: json.vacances.length, periodes: (json.periodes || []).length,
-    achats: (json.achats || []).reduce((a, f) => a + f.lignes.length, 0), fournisseurs: (json.fournisseurs || []).length },
+    achats: (json.achats || []).reduce((a, f) => a + f.lignes.length, 0), fournisseurs: (json.fournisseurs || []).length, agrimer: (json.agrimer || []).length },
     de: all[0], a: all.at(-1) };
 }
 

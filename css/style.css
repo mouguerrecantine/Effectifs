@@ -28,6 +28,7 @@
   --c-vacances: #fbbf24;
   --c-gouters: #34d399;
   --c-achats: #f472b6;
+  --c-agrimer: #a3e635;
   --c-piquenique: #f472b6;
   --c-encadrement: #a78bfa;
   --c-total: #f87171;
@@ -302,6 +303,13 @@ table.grid-table { width: 100%; border-collapse: separate; border-spacing: 0; fo
 .grid-table tbody tr:hover { background: var(--surface-2); }
 .grid-table tbody tr.focus { background: var(--primary-soft); }
 .grid-table tbody tr.muted td { color: var(--faint); }
+/* Ligne du jour : couleur légère bien visible (même grisée), repérée au premier coup d'œil (grisée ou non) */
+.grid-table tbody tr.today, .grid-table tbody tr.today:hover { background: color-mix(in srgb, var(--warning) 17%, var(--surface)); }
+.grid-table tbody tr.today td:first-child { box-shadow: inset 4px 0 0 var(--warning); color: var(--text); }
+.grid-table tbody tr.today td.tinted.tinted, .grid-table tbody tr.today:hover td.tinted.tinted { background-color: color-mix(in srgb, var(--warning) 15%, color-mix(in srgb, var(--tint) var(--p), var(--surface))); }
+.grid-table tbody tr.today .tinted.tinted .cell, .grid-table tbody tr.today .cell { background: var(--surface); border-color: color-mix(in srgb, var(--warning) 45%, transparent); }
+.grid-table tbody tr.today .tinted.tinted .cell:focus { border-color: var(--warning); }
+.grid-table td.date .tag.auj { background: color-mix(in srgb, var(--warning) 20%, transparent); border-color: color-mix(in srgb, var(--warning) 50%, transparent); color: var(--warning); }
 .grid-table tbody tr.muted .cell { background: transparent; }
 @keyframes row-in { from { opacity: 0; transform: translateX(-6px); } }
 .grid-table td.date { font-weight: 500; min-width: 170px; }
@@ -486,7 +494,7 @@ table.grid-table { width: 100%; border-collapse: separate; border-spacing: 0; fo
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   :root {
     --bg: #fff; --surface: #fff; --surface-2: #f5f5f5; --text: #000; --muted: #444; --faint: #94a3b8; --border: #ccc;
-    --primary: #4f46e5; --c-scolaire: #4f46e5; --c-mercredis: #0ea5e9; --c-vacances: #f59e0b; --c-gouters: #10b981; --c-achats: #db2777;
+    --primary: #4f46e5; --c-scolaire: #4f46e5; --c-mercredis: #0ea5e9; --c-vacances: #f59e0b; --c-gouters: #10b981; --c-achats: #db2777; --c-agrimer: #65a30d;
     --c-piquenique: #ec4899; --c-encadrement: #8b5cf6; --c-total: #dc2626; color-scheme: light;
   }
   .sidebar, .no-print, .toasts, .year-picker { display: none !important; }

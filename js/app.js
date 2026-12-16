@@ -27,6 +27,8 @@ const ROUTES = {
   "achats-saisie": { title: "Saisie facture", icon: "facture", color: "--c-achats", acheteur: true, view: () => import("./views/achats-saisie.js") },
   achats: { title: "Achats saisis", icon: "liste", acheteur: true, view: () => import("./views/achats-liste.js") },
   "ma-cantine": { title: "Ma cantine", icon: "cantine", acheteur: true, view: () => import("./views/ma-cantine.js") },
+  agrimer: { title: "France Agrimer — saisie", nav: "Tableaux de saisie", icon: "pomme", color: "--c-agrimer", acheteur: true, view: () => import("./views/agrimer-saisie.js") },
+  "agrimer-bilan": { title: "France Agrimer — bilan", nav: "Bilan", icon: "agrimerBilan", acheteur: true, sansAnnee: true, view: () => import("./views/agrimer-bilan.js") },
   parametres: { title: "Paramètres", icon: "settings", view: () => import("./views/parametres.js") },
 };
 
@@ -77,7 +79,7 @@ function renderShell(user) {
   state.user = user;
   const nav = (key) => {
     const r = ROUTES[key];
-    return h("a", { href: `#/${key}`, "data-route": key }, h("span", { html: icon(r.icon).innerHTML, style: { display: "inline-flex" } }), r.title,
+    return h("a", { href: `#/${key}`, "data-route": key }, h("span", { html: icon(r.icon).innerHTML, style: { display: "inline-flex" } }), r.nav || r.title,
       r.color ? h("span", { class: "dot", style: { background: `var(${r.color})` } }) : null);
   };
   const title = h("h1", {});
@@ -97,7 +99,8 @@ function renderShell(user) {
       bloc("Vue d'ensemble", "--c-mercredis", nav("tableau-de-bord"), nav("bilan")),
       bloc("Saisie", "--c-scolaire", nav("repas"), nav("mercredis"), nav("vacances")),
       bloc("Cuisine", "--c-gouters", nav("menus"), nav("menus-vacances")),
-      acheteur() ? bloc("Achats", "--c-achats", nav("achats-saisie"), nav("achats"), nav("ma-cantine")) : null),
+      acheteur() ? bloc("Achats", "--c-achats", nav("achats-saisie"), nav("achats"), nav("ma-cantine")) : null,
+      acheteur() ? bloc("France Agrimer", "--c-agrimer", nav("agrimer"), nav("agrimer-bilan")) : null),
     h("div", { class: "spacer" }),
     h("div", { class: "account nav nav-bloc", style: { "--bloc": "var(--faint)" } },
       h("div", { class: "nav-title email", title: user.email }, user.email),
@@ -169,7 +172,7 @@ async function navigate() {
   s.title.textContent = r.title;
   s.subtitle.textContent = "";
   s.yearLabel.replaceChildren(h("span", {}, state.year));
-  s.yearPicker.style.visibility = key === "parametres" ? "hidden" : "visible";
+  s.yearPicker.style.visibility = key === "parametres" || r.sansAnnee ? "hidden" : "visible";
   s.content.replaceChildren(h("div", { class: "splash", style: { position: "static", padding: "80px" } }, h("div", { class: "spinner" })));
   document.title = `${r.title} · Outils cuisine`;
   try {
