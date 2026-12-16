@@ -13,6 +13,7 @@ Nom affiché du site : **« Outils cuisine »** (menus, titre d'onglet, connexio
 | Hébergement | GitHub Pages, dépôt **public** `mouguerrecantine/Effectifs`, branche `main`, racine `/` |
 | Données / connexion | Firebase (Spark gratuit) : Firestore + Authentication e-mail/mot de passe |
 | Achats EGalim | Outils **réservés au compte acheteur** (`UID_ACHETEUR` = `U6kvmRU7vlNwCJV3xCN8eq5rRDu2` dans `js/metier.js`, `isAcheteur()` des règles) : menu « Achats », onglet du bilan, fournisseurs, écriture/suppression des achats. L'autre compte peut **lire** `achats` (carte « Achats EGalim » du tableau de bord + onglet « Achats EGalim » du bilan avec loupes, feuille Excel, page 6 du PDF ; jamais de bouton de saisie) ; `store.js` (`estAcheteur`) n'écrit jamais d'achats/fournisseurs depuis l'autre compte (import, restauration). Identifié par UID (jamais l'e-mail dans le dépôt public) |
+| Récapitulatif fournisseurs | Bloc du menu **réservé au compte acheteur** (comme France Agrimer) : Bourg, Elizaberry |
 | France Agrimer | Outil **à part, réservé au compte acheteur** (bloc « France Agrimer » du menu : Tableaux de saisie, Quantités, Bilan). Ses chiffres ne sont **jamais** repris dans le tableau de bord ni le bilan annuel |
 | Utilisateurs | **Deux comptes autorisés** (UID `U6kvmRU7vlNwCJV3xCN8eq5rRDu2` et `MoEwhR3kINX6N1ZTkMFUGWtNVXb2`, liste dans `isOwner()` de `firestore.rules`), créés à la main dans la console Firebase. Pas d'inscription depuis le site |
 | Bilans | Par **année civile** (2025, 2026, 2027…) — plus d'années scolaires « 2025-2026 » |
@@ -78,7 +79,8 @@ css/achats.css           styles des pages achats + onglet du bilan
 outils/extraire_achats.py  reprise de l'historique « Suivi achats » du classeur Indicateurs → JSON importable
 js/agrimer/calcul.js     France Agrimer (pur) : écoles, cycles, 4 moyennes du classeur, statsMois, bilanAgrimer, jourGrise
 js/agrimer/export.js     classeur Excel France Agrimer (Synthèse, Par école, une feuille par mois au format d'origine)
-js/xlsx.js               générateur .xlsx mis en forme générique (styles, formats de nombre, plusieurs feuilles, figer, pied de page)
+js/xlsx.js               générateur .xlsx mis en forme générique (styles, police, souligné, bordure par côté, formats de nombre, plusieurs feuilles, figer,
+                         pied de page facultatif, images PNG ancrées)
 js/views/agrimer-saisie.js, agrimer-bilan.js   pages « Tableaux de saisie » et « Bilan » de France Agrimer
 js/agrimer/quantites.js  quantités livrées France Agrimer (pur) : produits, groupes, totaux, années scolaires
 js/views/agrimer-quantites.js  page « Quantités » (une ligne par date choisie, Bourg / Elizaberry)
@@ -86,6 +88,12 @@ js/agrimer/export-quantites.js  classeur Excel des quantités (Synthèse, Bourg,
 css/agrimer.css          styles France Agrimer (sous-onglets des écoles, bilan, fenêtre d'export)
 outils/extraire_agrimer.py reprise du classeur « CALCULATEUR EFFECTIFS » (France Agrimer) → JSON importable
 outils/extraire_agrimer_quantites.py reprise du classeur « CALCULATEUR JEF » (quantités France Agrimer) → JSON importable
+js/recap/modele.js       récapitulatif fournisseurs (pur) : écoles, qualités, lignes, sous-totaux par forfait, ids fournisseurs
+js/recap/export.js       classeur Excel au format « Annexe 1 – Modèle de récapitulatif fournisseur » (un onglet par fournisseur, logo)
+js/views/recap-fournisseurs.js  pages « Récapitulatif fournisseurs » Bourg / Elizaberry (renderBourg, renderElizaberry)
+css/recap.css            styles du récapitulatif fournisseurs
+assets/agrimer/franceagrimer.png  logo FranceAgriMer du modèle (inséré dans l'export Excel)
+outils/extraire_recap_fournisseurs.py reprise des classeurs « RECAPITULATIF FOURNISSEURS » (Bourg, Elizaberry) → JSON importable
 js/views/*.js            une page = un module exportant render(page, ctx)
 firestore.rules          règles de sécurité à coller dans la console (UID à remplacer)
 outils/extraire_excel.py conversion du .xlsm → donnees-initiales.json (importable)
@@ -112,6 +120,8 @@ Un document **par jour**, identifiant = date `AAAA-MM-JJ` (pas de doublon possib
 | `achats/{AAAA-MM-JJ_xxxx}` | une facture (fournisseur + date) : `date, fournisseur, lignes[{c: catégorie, d: désignation, ht: € HT (négatif = avoir), l[labels]}], hist?` (historique repris : lignes `{t: type, f: famille, ht}`), `exporte?` (date du dernier export Ma cantine) — acheteur seulement |
 | `agrimer/{AAAA-MM-JJ}` | France Agrimer, un document par jour (3 écoles) : `date, b1, b2, b3` (Bourg cycles 1-3), `e1, e2, e3` (Elizaberry), `p1, p2, p3` (Port) ; jour tout à 0 = supprimé — acheteur seulement |
 | `agrimerQte/{b\|e}_{AAAA-MM-JJ}` | France Agrimer, quantités livrées, une ligne par école (b = Bourg, e = Elizaberry) et par date : `ecole, date, leg, fru, dec` (légumes frais, fruits frais, fruit découpé emballé), `lait, yao, fbl, fro` (lait liquide nature, yaourt nature, fromages blancs / petits suisses, autres fromages) — nombres **décimaux** 0–100 000 ; ligne toute à 0 = supprimée — acheteur seulement |
+| `recapConfig/params` | Récapitulatif fournisseurs : `fournisseurs[{id, nom (onglet), raison, adresse, siret}]` (≤ 60, identité **commune aux deux écoles**) + `ecoles{b, e: {raison, adresse, siret}}` (destinataires) — acheteur seulement |
+| `recapLignes/{b\|e}_{idFournisseur}` | un tableau par école et par fournisseur : `ecole, four, lignes[{p: dénomination, q: qualité, f: n° forfait, d: date AAAA-MM-JJ ou "", r: bordereau, n: quantité, u: KG\|L}]` (≤ 1000, ordre de saisie) — acheteur seulement |
 | `achatsConfig/params` | `fournisseurs[]` (≤ 500), `cantineId` (39838 par défaut) |
 | `config/menus` | logos de la mise en page : `gauche, droite, pied` (ids `asset:…` ou `img:<id>`) + `masques` (plats retirés de la bibliothèque) |
 
@@ -138,7 +148,7 @@ Volume ≈ 450 docs/an → largement dans le quota gratuit.
 
 ## 6. Interface
 
-Barre latérale (Vue d'ensemble : Tableau de bord, Bilan annuel | Saisie : Repas & goûters, Mercredis, Vacances | Cuisine : Menus, Menus vacances | Achats (acheteur) | France Agrimer (acheteur) : Tableaux de saisie, Quantités, Bilan | Paramètres, Déconnexion)
+Barre latérale (Vue d'ensemble : Tableau de bord, Bilan annuel | Saisie : Repas & goûters, Mercredis, Vacances | Cuisine : Menus, Menus vacances | Achats (acheteur) | France Agrimer (acheteur) : Tableaux de saisie, Quantités, Bilan | Récapitulatif fournisseurs (acheteur) : Bourg, Elizaberry | Paramètres, Déconnexion)
 **Chaque bloc dans une bulle à fine bordure** (`bloc()` de `app.js`, `.nav-bloc`) teintée de sa couleur (`--bloc`), nom du groupe posé sur la ligne ;
 le bloc du compte (e-mail en titre) aussi ; panneau défilable si l'écran est trop bas ; sur mobile les bulles disparaissent (`display: contents`).
 **Rétractable** : bouton flèche rond (bord du panneau, à mi-hauteur) — clic ou glisser à gauche/droite ; replié, une bande
@@ -299,6 +309,22 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et 
    Produits laitiers avec sous-totaux et nombre de livraisons ; puis tableau des 12 mois sept.→août, mois vides en « — », total de l'année),
    **Bourg** et **Elizaberry** (comme la page : bandeau à la couleur de l'école, en-têtes groupés colorés, une ligne par livraison « lun. 05/10/2026 »,
    sous-total par mois, TOTAL, total par groupe ; en-têtes et dates figés, A4 paysage). Format de nombre Standard (pas de `#,##0.###`, qui laisse « 114, »).
+12. **Récapitulatif fournisseurs** (bloc du menu visible du seul acheteur, couleur `--c-recap` orange ; routes `recap-bourg`, `recap-elizaberry`,
+   `sansAnnee`) — reprend les classeurs « RECAPITULATIF FOURNISSEURS » (Annexe 1 FranceAgriMer, programme Lait et Fruits) : un par école.
+   **Sous-onglets = fournisseurs** (nombre de lignes saisies, dernier choisi `eff.recap.four`), **« + Fournisseur »** (nom de l'onglet → id
+   `idFournisseur`, ajouté pour les deux écoles), « Supprimer ce fournisseur » (confirmation ; ses tableaux des deux écoles aussi).
+   Cartes **Identité du fournisseur** (raison sociale, adresse, SIRET, nom de l'onglet — communes aux deux écoles) et **Destinataire de livraison**
+   (l'école, commun à tous ses fournisseurs). **Tableau** = colonnes du modèle : Dénomination, Qualité (liste BIO, AOP, AOC, IGP, LABEL ROUGE,
+   CONVENTIONNEL, texte libre), N° forfait, Date de livraison, Référence du bordereau, Quantité livrée (décimales), Poids (KG / L) ;
+   « Ajouter une ligne » (en bas) ou « + » d'une ligne (insère dessous ; reprend qualité, forfait, unité de la ligne au-dessus), poubelle
+   (confirmation si remplie), Entrée = ligne suivante (crée une ligne à la fin), « Trier par date ». Enregistrement auto 0,8 s (état affiché
+   à côté de l'export). **Sous-totaux par forfait** (et par unité, lignes sans quantité exclues) en pastilles sous le tableau.
+   **Exporter Excel** → `RECAPITULATIF_FOURNISSEURS_BOURG.xlsx` / `_ELIZABERRY.xlsx` (`js/recap/export.js`) : **même format que les fichiers
+   d'origine**, un onglet par fournisseur : logo FranceAgriMer (même position/taille), « Programme Lait et Fruits à l'école », « Annexe 1 »,
+   « Modèle de récapitulatif fournisseur » (souligné), blocs Identité (B9:F11) / Destinataire (B13:F15) encadrés (traits moyens), en-têtes ligne 19
+   gris EAEAEA, lignes à partir de 20 (au moins jusqu'à 28 + une ligne vide), ligne grise « Sous-totaux par forfait » **suivie d'une ligne par forfait**
+   (n° forfait, nombre de livraisons, quantité, unité) ; police Marianne, largeurs de colonnes d'origine, SIRET et n° de bordereau numériques en nombres,
+   dates jj/mm/aaaa, A4 paysage ajusté en largeur.
 7. **Paramètres** — sauvegardes, import JSON, compte, règles Firebase, et **« Clé API Gemini »** (utilisée par Epack) : saisie par l'utilisateur,
    stockée **uniquement dans le navigateur** (`localStorage` `eff.cleApi.<uid>`, `js/cle-api.js` : `lireCleApi(uid)`),
    jamais envoyée à Firebase ni incluse dans les sauvegardes ; affichage masqué (4 derniers caractères). Pas de choix de
@@ -379,6 +405,12 @@ Quantités France Agrimer : `python3 outils/extraire_agrimer_quantites.py CALCUL
 (compte acheteur). Bourg = colonnes A–I, Elizaberry = J–R, Port ignoré (vide). Correction : 2 dates d'Elizaberry tapées en septembre (05/09 et
 06/09/2026, un week-end) au lieu des 05/10 et 06/10 du Bourg sur la même ligne. Résultat au 14/12/2026 : 29 lignes par école, totaux identiques à la
 ligne TOTAL du classeur (Bourg : légumes 114, fruits 671,025, yaourt 220, fromages blancs 25, autres fromages 16,5 ; Elizaberry : 36, 256,589, 78,25, 10, 6,8).
+
+Récapitulatif fournisseurs : `python3 outils/extraire_recap_fournisseurs.py RECAP_BOURG.xlsx RECAP_ELIZABERRY.xlsx donnees-recap-fournisseurs.json`
+puis Paramètres > Importer (compte acheteur). École reconnue par D13 ; onglets vides « Feuil1/2 » ignorés ; fournisseurs fusionnés par nom d'onglet.
+Corrections : date « 07/121/2026 » (Bourg, fraichadour) → 07/12/2026 ; SIRET de Pro à Pro = « 82032 MONTAUBAN CEDEX » (fin de l'adresse) → ajouté à
+l'adresse, SIRET à compléter. Résultat au 16/12/2026 : 5 fournisseurs, 59 lignes (Bourg 30, Elizaberry 29). Sauvegardes / restauration incluent
+`recapConfig` et `recapLignes` (acheteur).
 
 Historique des achats 2026 : `python3 outils/extraire_achats.py Indicateurs.xlsx donnees-achats.json [PROGRAMME.xlsm]`
 puis Paramètres > Importer (lignes marquées historiques, id stable par date + fournisseur → réimport sans doublon).

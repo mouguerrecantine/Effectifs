@@ -10,6 +10,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { KEYS, UID_ACHETEUR } from "./metier.js";
 import { valeursQte, ligneVide, idQte } from "./agrimer/quantites.js";
+import { normaliserConfig as configRecap, ligneRecap, idLignes, MAX_LIGNES } from "./recap/modele.js";
 
 // Seul le compte acheteur écrit les achats (les deux comptes peuvent les lire).
 const estAcheteur = () => auth.currentUser?.uid === UID_ACHETEUR;
@@ -86,6 +87,10 @@ export async function importAll(json, onProgress = () => {}) {
   for (const d of estAcheteur() ? json.agrimerQte || [] : []) {
     if (okQte(d) && !ligneVide(valeursQte(d))) ops.push([doc(db, "agrimerQte", idQte(d.ecole, d.date)), docQte(d)]);
   }
+  if (estAcheteur() && json.recapConfig && typeof json.recapConfig === "object") ops.push([doc(db, "recapConfig", "params"), docConfigRecap(json.recapConfig)]);
+  for (const d of estAcheteur() ? json.recapLignes || [] : []) {
+    if (okRecap(d)) ops.push([doc(db, "recapLignes", idLignes(d.ecole, d.four)), docLignesRecap(d.ecole, d.four, d.lignes)]);
+  }
   for (const f of estAcheteur() ? json.achats || [] : []) {
     if (/^20\d\d-[01]\d-[0-3]\d_[A-Za-z0-9]{4,32}$/.test(f.id || "") && f.id.startsWith(f.date)) ops.push([doc(db, "achats", f.id), docAchat(f)]);
   }
@@ -120,8 +125,10 @@ export async function exportAll() {
   const agrimer = estAcheteur() ? await getDocs(collection(db, "agrimer")).then((s) => s.docs.map((d) => clean(d.data())).sort(byDate)).catch(() => null) : null;
   const agrimerQte = estAcheteur() ? await getDocs(collection(db, "agrimerQte")).then((s) => s.docs.map((d) => clean(d.data()))
     .sort((a, b) => (a.date + a.ecole < b.date + b.ecole ? -1 : 1))).catch(() => null) : null; // null si les règles ne sont pas encore publiées
+  const recap = estAcheteur() ? await chargerRecap().catch(() => null) : null;
   return { format: "effectifs-v1", genere: new Date().toISOString(), scolaire, mercredis, vacances, periodes,
-    ...(menus ? { menus } : {}), ...(menusVacances ? { menusVacances } : {}), ...(achats ? { achats } : {}), ...(agrimer ? { agrimer } : {}), ...(agrimerQte ? { agrimerQte } : {}) };
+    ...(menus ? { menus } : {}), ...(menusVacances ? { menusVacances } : {}), ...(achats ? { achats } : {}), ...(agrimer ? { agrimer } : {}), ...(agrimerQte ? { agrimerQte } : {}),
+    ...(recap ? { recapConfig: recap.config, recapLignes: recap.lignes } : {}) };
 }
 
 export const clearCache = () => cache.clear();
@@ -174,6 +181,8 @@ export async function restaurerTout(json, onProgress = () => {}) {
     ...(estAcheteur() && json.agrimer && actuel.agrimer ? actuel.agrimer.filter((d) => !json.agrimer.some((x) => x.date === d.date)).map((d) => doc(db, "agrimer", d.date)) : []),
     ...(estAcheteur() && json.agrimerQte && actuel.agrimerQte ? actuel.agrimerQte.filter((d) => !json.agrimerQte.some((x) => x.ecole === d.ecole && x.date === d.date))
       .map((d) => doc(db, "agrimerQte", idQte(d.ecole, d.date))) : []),
+    ...(estAcheteur() && json.recapLignes && actuel.recapLignes ? actuel.recapLignes.filter((d) => !json.recapLignes.some((x) => x.ecole === d.ecole && x.four === d.four))
+      .map((d) => doc(db, "recapLignes", idLignes(d.ecole, d.four))) : []),
     ...(estAcheteur() && json.achats && actuel.achats ? actuel.achats.filter((f) => !json.achats.some((x) => x.id === f.id)).map((f) => doc(db, "achats", f.id)) : []),
   ];
   const n = await importAll(json, (p) => onProgress(p * 0.8));
@@ -357,3 +366,26 @@ export async function enregistrerLigneAgrimerQte(ecole, date, valeurs) {
   await setDoc(ref, docQte({ ecole, date, ...valeurs }));
 }
 export const supprimerLigneAgrimerQte = (ecole, date) => deleteDoc(doc(db, "agrimerQte", idQte(ecole, date)));
+
+// Récapitulatif fournisseurs (Annexe 1 FranceAgriMer), voir js/recap/modele.js — compte acheteur seulement :
+//   recapConfig/params              fournisseurs (identité) + destinataires (écoles)
+//   recapLignes/{b|e}_{fournisseur} lignes du tableau d'une école pour un fournisseur
+const docConfigRecap = (c) => { const n = configRecap(c); return { fournisseurs: n.fournisseurs, ecoles: n.ecoles, maj: serverTimestamp() }; };
+const docLignesRecap = (ecole, four, lignes) => ({ ecole, four, lignes: (lignes || []).slice(0, MAX_LIGNES).map(ligneRecap), maj: serverTimestamp() });
+const okRecap = (d) => (d?.ecole === "b" || d?.ecole === "e") && /^[a-z0-9]{1,32}$/.test(d?.four || "") && Array.isArray(d?.lignes);
+/** { config, lignes: [{ ecole, four, lignes }] } */
+export async function chargerRecap() {
+  const [c, s] = await Promise.all([getDoc(doc(db, "recapConfig", "params")), getDocs(collection(db, "recapLignes"))]);
+  return { config: configRecap(c.exists() ? c.data() : null),
+    lignes: s.docs.map((d) => clean(d.data())).filter(okRecap).map((d) => ({ ecole: d.ecole, four: d.four, lignes: d.lignes.map(ligneRecap) }))
+      .sort((a, b) => (a.ecole + a.four < b.ecole + b.four ? -1 : 1)) };
+}
+export const enregistrerConfigRecap = (c) => setDoc(doc(db, "recapConfig", "params"), docConfigRecap(c));
+export const enregistrerLignesRecap = (ecole, four, lignes) => setDoc(doc(db, "recapLignes", idLignes(ecole, four)), docLignesRecap(ecole, four, lignes));
+/** Retire un fournisseur : réglages + ses tableaux des deux écoles. */
+export async function supprimerFournisseurRecap(config, four) {
+  const batch = writeBatch(db);
+  batch.set(doc(db, "recapConfig", "params"), docConfigRecap({ ...config, fournisseurs: config.fournisseurs.filter((f) => f.id !== four) }));
+  for (const e of ["b", "e"]) batch.delete(doc(db, "recapLignes", idLignes(e, four)));
+  await batch.commit();
+}

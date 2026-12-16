@@ -1,10 +1,12 @@
 // Petit générateur de classeurs .xlsx mis en forme (SheetJS CE n'écrit pas les styles) : OpenXML + zip non compressé.
 // Utilisé par France Agrimer. Une feuille = { nom, lignes: [{ cells: [{ v, s } | null], ht? }], cols: [largeurs],
-//   fusions?: ["A1:F1"], figer?: { lignes, colonnes }, paysage?, unePage? (impression sur une page), onglet? (couleur), pied? (texte du pied de page) }.
+//   fusions?: ["A1:F1"], figer?: { lignes, colonnes }, paysage?, unePage? (impression sur une page), onglet? (couleur), pied? (texte du pied de page ;
+//   false = aucun pied de page), images?: [{ data: Uint8Array (PNG), col, row, dx, dy, cx, cy }] (ancre en cellule 0-indexée, décalage et taille en EMU) }.
 // Une cellule : v = texte, nombre, ou Date (convertie en numéro de série Excel) ; s = index renvoyé par styles().
 import { zipper } from "./menus/export-excel.js";
 
-/** Registre des styles : s({ b, i, sz, color, fill, h, v, wrap, bord, haut, bas, fmt, retrait }) → index. */
+/** Registre des styles : s({ b, i, u, sz, font, color, fill, h, v, wrap, bord, haut, bas, gauche, droite, fmt, retrait }) → index.
+ *  bord = couleur des traits fins sur les 4 côtés ; haut / bas / gauche / droite = "style couleur" (ex. "medium 000000") pour un côté. */
 export function styles() {
   const fonts = ['<font><sz val="11"/><name val="Calibri"/><family val="2"/></font>'];
   const fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'];
@@ -16,12 +18,14 @@ export function styles() {
   function s(st = {}) {
     const cle = JSON.stringify(st);
     if (cache.has(cle)) return cache.get(cle);
-    const font = `<font>${st.b ? "<b/>" : ""}${st.i ? "<i/>" : ""}<sz val="${st.sz || 11}"/><color rgb="FF${st.color || "1F2937"}"/><name val="Calibri"/><family val="2"/></font>`;
+    const font = `<font>${st.b ? "<b/>" : ""}${st.i ? "<i/>" : ""}${st.u ? '<u/>' : ""}<sz val="${st.sz || 11}"/><color rgb="FF${st.color || "1F2937"}"/><name val="${esc(st.font || "Calibri")}"/><family val="2"/></font>`;
     const fill = st.fill ? `<fill><patternFill patternType="solid"><fgColor rgb="FF${st.fill}"/><bgColor indexed="64"/></patternFill></fill>` : fills[0];
     const trait = (cote, style, couleur) => (style ? `<${cote} style="${style}"><color rgb="FF${couleur}"/></${cote}>` : `<${cote}/>`);
     const b = st.bord; // couleur des traits fins (toutes les faces)
-    const haut = st.haut ? st.haut.split(" ") : null, bas = st.bas ? st.bas.split(" ") : null; // "style couleur"
-    const border = `<border>${trait("left", b && "thin", b)}${trait("right", b && "thin", b)}`
+    const cote = (v) => (v ? v.split(" ") : null); // "style couleur"
+    const haut = cote(st.haut), bas = cote(st.bas), gauche = cote(st.gauche), droite = cote(st.droite);
+    const border = `<border>${gauche ? trait("left", gauche[0], gauche[1] || b || "9CA3AF") : trait("left", b && "thin", b)}`
+      + `${droite ? trait("right", droite[0], droite[1] || b || "9CA3AF") : trait("right", b && "thin", b)}`
       + `${haut ? trait("top", haut[0], haut[1] || b || "9CA3AF") : trait("top", b && "thin", b)}`
       + `${bas ? trait("bottom", bas[0], bas[1] || b || "9CA3AF") : trait("bottom", b && "thin", b)}<diagonal/></border>`;
     const align = `<alignment horizontal="${st.h || "general"}" vertical="${st.v || "center"}"${st.wrap ? ' wrapText="1"' : ""}${st.retrait ? ` indent="${st.retrait}"` : ""}/>`;
@@ -77,12 +81,12 @@ function feuilleXml(f) {
     : "";
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-<sheetPr>${f.onglet ? `<tabColor rgb="FF${f.onglet}"/>` : ""}<pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0"${f.actif ? ' tabSelected="1"' : ""}>${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>
+<sheetPr>${f.onglet ? `<tabColor rgb="FF${f.onglet}"/>` : ""}<pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="${f.grille ? 1 : 0}"${f.actif ? ' tabSelected="1"' : ""}>${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>
 <cols>${f.cols.map((w, k) => `<col min="${k + 1}" max="${k + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>
 <sheetData>${rows}</sheetData>${f.fusions?.length ? `<mergeCells count="${f.fusions.length}">${f.fusions.map((x) => `<mergeCell ref="${x}"/>`).join("")}</mergeCells>` : ""}
 <pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/>
 <pageSetup paperSize="9" orientation="${f.paysage ? "landscape" : "portrait"}" fitToWidth="1" fitToHeight="${f.unePage ? 1 : 0}"/>
-<headerFooter><oddFooter>${esc(`&L&8${f.pied || ""}&R&8Page &P / &N`)}</oddFooter></headerFooter>
+${f.pied === false ? "" : `<headerFooter><oddFooter>${esc(`&L&8${f.pied || ""}&R&8Page &P / &N`)}</oddFooter></headerFooter>`}${f.images?.length ? '<drawing r:id="rId1"/>' : ""}
 </worksheet>`;
 }
 
@@ -101,6 +105,30 @@ export function fichiersClasseur(feuilles, S) {
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${ids.map((k) => `<Relationship Id="rId${k}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${k}.xml"/>`).join("")}<Relationship Id="rId${n + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
   };
   feuilles.forEach((f, k) => { fichiers[`xl/worksheets/sheet${k + 1}.xml`] = feuilleXml({ ...f, actif: k === 0 }); });
+  // Images (logos) : un dessin par feuille, chaque image distincte écrite une seule fois dans xl/media.
+  const medias = new Map();
+  feuilles.forEach((f, k) => {
+    if (!f.images?.length) return;
+    const rels = f.images.map((im, i) => {
+      if (!medias.has(im.data)) { medias.set(im.data, `image${medias.size + 1}.png`); fichiers[`xl/media/${medias.get(im.data)}`] = im.data; }
+      return `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${medias.get(im.data)}"/>`;
+    });
+    fichiers[`xl/drawings/drawing${k + 1}.xml`] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${f.images.map((im, i) =>
+  `<xdr:oneCellAnchor><xdr:from><xdr:col>${im.col}</xdr:col><xdr:colOff>${im.dx || 0}</xdr:colOff><xdr:row>${im.row}</xdr:row><xdr:rowOff>${im.dy || 0}</xdr:rowOff></xdr:from><xdr:ext cx="${im.cx}" cy="${im.cy}"/>`
+  + `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${i + 2}" name="Image ${i + 1}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>`
+  + `<xdr:blipFill><a:blip r:embed="rId${i + 1}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>`
+  + `<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${im.cx}" cy="${im.cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`).join("")}</xdr:wsDr>`;
+    fichiers[`xl/drawings/_rels/drawing${k + 1}.xml.rels`] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join("")}</Relationships>`;
+    fichiers[`xl/worksheets/_rels/sheet${k + 1}.xml.rels`] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing${k + 1}.xml"/></Relationships>`;
+  });
+  if (medias.size || feuilles.some((f) => f.images?.length)) {
+    fichiers["[Content_Types].xml"] = fichiers["[Content_Types].xml"]
+      .replace('<Default Extension="xml" ContentType="application/xml"/>', '<Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>')
+      .replace("</Types>", feuilles.map((f, k) => (f.images?.length ? `<Override PartName="/xl/drawings/drawing${k + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>` : "")).join("") + "</Types>");
+  }
   fichiers["xl/styles.xml"] = S.xml(); // après les feuilles : tous les styles sont enregistrés
   return fichiers;
 }

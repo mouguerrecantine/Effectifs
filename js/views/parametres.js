@@ -22,9 +22,9 @@ export function render(page, { store, auth, setSubtitle, acheteur }) {
     let json, info;
     try { json = JSON.parse(await file.text()); info = valider(json); }
     catch (e) { toast(e.message || "Fichier illisible", "error"); return; }
-    if (!acheteur && (info.n.achats || info.n.fournisseurs || info.n.agrimer || info.n.agrimerQte)) { // achats, fournisseurs, France Agrimer : compte acheteur seulement
+    if (!acheteur && (info.n.achats || info.n.fournisseurs || info.n.agrimer || info.n.agrimerQte || info.n.recap || info.n.recapFour)) { // achats, fournisseurs, France Agrimer : compte acheteur seulement
       if (!(info.n.scolaire + info.n.mercredis + info.n.vacances + info.n.periodes)) { toast("Ce fichier s'importe depuis le compte administrateur.", "error"); return; }
-      info.n.achats = 0; info.n.fournisseurs = 0; info.n.agrimer = 0; info.n.agrimerQte = 0;
+      info.n.achats = 0; info.n.fournisseurs = 0; info.n.agrimer = 0; info.n.agrimerQte = 0; info.n.recap = 0; info.n.recapFour = 0;
     }
     const bar = h("div", {});
     const btn = h("button", { class: "btn primary", onclick: async () => {
@@ -38,7 +38,8 @@ export function render(page, { store, auth, setSubtitle, acheteur }) {
         toast("Importé : " + [nj ? `${fmt(nj)} jours` : null, info.n.achats ? `${fmt(info.n.achats)} lignes d'achats` : null,
           info.n.fournisseurs ? `${fmt(info.n.fournisseurs)} fournisseurs` : null,
           info.n.agrimer ? `${fmt(info.n.agrimer)} jours France Agrimer` : null,
-          info.n.agrimerQte ? `${fmt(info.n.agrimerQte)} lignes de quantités France Agrimer` : null].filter(Boolean).join(", ") || `Importé : ${fmt(n)} éléments`);
+          info.n.agrimerQte ? `${fmt(info.n.agrimerQte)} lignes de quantités France Agrimer` : null,
+          info.n.recap || info.n.recapFour ? `récapitulatif fournisseurs (${fmt(info.n.recapFour)} fournisseurs, ${fmt(info.n.recap)} lignes)` : null].filter(Boolean).join(", ") || `Importé : ${fmt(n)} éléments`);
         if (carteF) { const nouvelle = carteFournisseurs(store); carteF.replaceWith(nouvelle); carteF = nouvelle; } // liste des fournisseurs à jour
         btn.replaceChildren(h("span", { html: icon("check").innerHTML, style: { display: "inline-flex" } }), "Import terminé");
       } catch (e) {
@@ -57,7 +58,9 @@ export function render(page, { store, auth, setSubtitle, acheteur }) {
         info.n.achats ? h("div", {}, h("b", {}, fmt(info.n.achats)), h("span", {}, "lignes d'achats")) : null,
         info.n.fournisseurs ? h("div", {}, h("b", {}, fmt(info.n.fournisseurs)), h("span", {}, "fournisseurs")) : null,
         info.n.agrimer ? h("div", {}, h("b", {}, fmt(info.n.agrimer)), h("span", {}, "jours France Agrimer")) : null,
-        info.n.agrimerQte ? h("div", {}, h("b", {}, fmt(info.n.agrimerQte)), h("span", {}, "lignes de quantités France Agrimer")) : null].filter(Boolean)),
+        info.n.agrimerQte ? h("div", {}, h("b", {}, fmt(info.n.agrimerQte)), h("span", {}, "lignes de quantités France Agrimer")) : null,
+        info.n.recapFour ? h("div", {}, h("b", {}, fmt(info.n.recapFour)), h("span", {}, "fournisseurs (récapitulatif)")) : null,
+        info.n.recap ? h("div", {}, h("b", {}, fmt(info.n.recap)), h("span", {}, "lignes du récapitulatif fournisseurs")) : null].filter(Boolean)),
       info.de ? h("p", {}, `Du ${long(info.de)} au ${long(info.a)}.`) : null,
       info.n.fournisseurs ? h("p", { class: "note" }, "Les fournisseurs sont ajoutés à la liste de la saisie facture (ceux déjà présents ne sont pas dupliqués).") : null,
       btn].filter(Boolean));

@@ -211,6 +211,26 @@ service cloud.firestore {
         && q(request.resource.data.lait) && q(request.resource.data.yao) && q(request.resource.data.fbl) && q(request.resource.data.fro);
     }
 
+    // Récapitulatif fournisseurs (Annexe 1 FranceAgriMer) : réglages (fournisseurs, écoles destinataires) et un tableau
+    // de lignes par école et par fournisseur (« b_fraichadour »). Réservé au compte acheteur.
+    match /recapConfig/{id} {
+      allow read: if isAcheteur();
+      allow create, update: if isAcheteur() && id == 'params'
+        && request.resource.data.keys().hasOnly(['fournisseurs', 'ecoles', 'maj'])
+        && request.resource.data.fournisseurs is list && request.resource.data.fournisseurs.size() <= 60
+        && request.resource.data.ecoles is map && request.resource.data.maj == request.time;
+    }
+    match /recapLignes/{id} {
+      allow read, delete: if isAcheteur();
+      allow create, update: if isAcheteur()
+        && id.matches('^[be]_[a-z0-9]{1,32}$')
+        && request.resource.data.keys().hasOnly(['ecole', 'four', 'lignes', 'maj'])
+        && request.resource.data.keys().hasAll(['ecole', 'four', 'lignes', 'maj'])
+        && id == request.resource.data.ecole + '_' + request.resource.data.four
+        && request.resource.data.lignes is list && request.resource.data.lignes.size() <= 1000
+        && request.resource.data.maj == request.time;
+    }
+
     // Tout le reste : interdit.
     match /{document=**} {
       allow read, write: if false;

@@ -16,7 +16,7 @@ const DATE = /^20\d\d-[01]\d-[0-3]\d$/;
 export function valider(json) {
   if (json?.format !== "effectifs-v1") throw new Error("Ce fichier n'est pas une sauvegarde Outils cuisine.");
   for (const col of ["scolaire", "mercredis", "vacances"]) {
-    if (!Array.isArray(json[col]) && (Array.isArray(json.achats) || Array.isArray(json.fournisseurs) || Array.isArray(json.agrimer) || Array.isArray(json.agrimerQte))) json[col] = []; // fichier d'achats, de fournisseurs ou France Agrimer seul
+    if (!Array.isArray(json[col]) && (Array.isArray(json.achats) || Array.isArray(json.fournisseurs) || Array.isArray(json.agrimer) || Array.isArray(json.agrimerQte) || Array.isArray(json.recapLignes))) json[col] = []; // fichier d'achats, de fournisseurs ou France Agrimer seul
     if (!Array.isArray(json[col])) throw new Error(`Section « ${col} » manquante.`);
     for (const d of json[col]) {
       if (!DATE.test(d.date)) throw new Error(`Date invalide dans « ${col} » : ${d.date}`);
@@ -42,11 +42,21 @@ export function valider(json) {
       for (const k of CHAMPS_QTE) if (d[k] != null && !(typeof d[k] === "number" && Number.isFinite(d[k]) && d[k] >= 0 && d[k] <= 100000)) throw new Error(`Quantité invalide (France Agrimer ${d.date} ${k}).`);
     }
   }
+  if (json.recapLignes != null) {
+    if (!Array.isArray(json.recapLignes)) throw new Error("Section « recapLignes » invalide.");
+    for (const d of json.recapLignes) {
+      if (!["b", "e"].includes(d?.ecole) || !/^[a-z0-9]{1,32}$/.test(d?.four || "") || !Array.isArray(d?.lignes) || d.lignes.length > 1000)
+        throw new Error(`Tableau invalide dans le récapitulatif fournisseurs : ${d?.ecole}/${d?.four}`);
+    }
+  }
+  if (json.recapConfig != null && (typeof json.recapConfig !== "object" || (json.recapConfig.fournisseurs != null && !Array.isArray(json.recapConfig.fournisseurs))))
+    throw new Error("Réglages du récapitulatif fournisseurs invalides.");
   if (json.fournisseurs != null && !(Array.isArray(json.fournisseurs) && json.fournisseurs.every((f) => typeof f === "string" && f.trim() && f.length <= 120)))
     throw new Error("Liste de fournisseurs invalide.");
   const all = [...json.scolaire, ...json.mercredis, ...json.vacances, ...(json.achats || []), ...(json.agrimer || []), ...(json.agrimerQte || [])].map((d) => d.date).sort();
   return { n: { scolaire: json.scolaire.length, mercredis: json.mercredis.length, vacances: json.vacances.length, periodes: (json.periodes || []).length,
-    achats: (json.achats || []).reduce((a, f) => a + f.lignes.length, 0), fournisseurs: (json.fournisseurs || []).length, agrimer: (json.agrimer || []).length, agrimerQte: (json.agrimerQte || []).length },
+    achats: (json.achats || []).reduce((a, f) => a + f.lignes.length, 0), fournisseurs: (json.fournisseurs || []).length, agrimer: (json.agrimer || []).length, agrimerQte: (json.agrimerQte || []).length,
+    recap: (json.recapLignes || []).reduce((a, d) => a + d.lignes.length, 0), recapFour: (json.recapConfig?.fournisseurs || []).length },
     de: all[0], a: all.at(-1) };
 }
 

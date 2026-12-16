@@ -204,7 +204,7 @@ export function zipper(fichiers) {
   const parts = [], central = [];
   let pos = 0;
   for (const [nom, contenu] of Object.entries(fichiers)) {
-    const n = enc.encode(nom), d = enc.encode(contenu), crc = crc32(d);
+    const n = enc.encode(nom), d = contenu instanceof Uint8Array ? contenu : enc.encode(contenu), crc = crc32(d);
     const loc = new DataView(new ArrayBuffer(30));
     loc.setUint32(0, 0x04034b50, true); loc.setUint16(4, 20, true); loc.setUint16(6, 0x0800, true); loc.setUint16(8, 0, true);
     loc.setUint32(14, crc, true); loc.setUint32(18, d.length, true); loc.setUint32(22, d.length, true); loc.setUint16(26, n.length, true);
