@@ -316,6 +316,8 @@ Corrections automatiques appliquées :
 
 Historique des achats 2026 : `python3 outils/extraire_achats.py Indicateurs.xlsx donnees-achats.json [PROGRAMME.xlsm]`
 puis Paramètres > Importer (lignes marquées historiques, id stable par date + fournisseur → réimport sans doublon).
+Le JSON contient aussi `fournisseurs` (ajoutés à `achatsConfig`, sans doublon, noms en minuscules mis en majuscules) ;
+un fichier `{format, fournisseurs}` seul est accepté par l'import (récapitulatif « N fournisseurs »).
 Corrections : dates en texte (« 0202-03-25 »), année mal tapée (2025 au milieu de 2026 → année du classeur), noms de
 fournisseurs normalisés, lignes sans montant ignorées. Résultat : 2 105 lignes, 198 731,44 € HT = total du classeur.
 

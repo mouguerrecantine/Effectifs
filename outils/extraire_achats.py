@@ -17,6 +17,12 @@ import sys
 import openpyxl
 
 
+def propre(nom):
+    """Espaces normalisés ; un nom tapé tout en minuscules (« zuzen ») passe en majuscules comme les autres."""
+    nom = " ".join(str(nom).split())
+    return nom.upper() if nom == nom.lower() else nom
+
+
 def fournisseurs(wb):
     return [str(r[0]).strip() for r in wb["Fournisseurs"].iter_rows(min_row=2, max_col=1, values_only=True) if r[0] and str(r[0]).strip()]
 
@@ -29,7 +35,7 @@ def main(src, dst, programme=None):
     liste = fournisseurs(wb) + (fournisseurs(openpyxl.load_workbook(programme, data_only=True)) if programme else [])
     noms = {}
     for f in liste:
-        noms.setdefault(f.upper(), f)
+        noms.setdefault(f.upper(), propre(f))
     factures, ignorees, corrigees = {}, [], []
     for n, row in enumerate(ws.iter_rows(min_row=15, max_col=5, values_only=True), start=15):
         date, fournisseur, typ, ht, fam = row
@@ -50,7 +56,7 @@ def main(src, dst, programme=None):
             corrigees.append(n)
         d = date.strftime("%Y-%m-%d")
         f = str(fournisseur or "").strip()
-        f = noms.get(f.upper(), f)
+        f = noms.get(f.upper(), propre(f))
         cle = (d, f.upper())
         fac = factures.setdefault(cle, {
             "id": f"{d}_h{hashlib.sha1(f.upper().encode()).hexdigest()[:10]}",

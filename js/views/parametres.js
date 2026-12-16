@@ -15,6 +15,7 @@ export function render(page, { store, auth, setSubtitle, acheteur }) {
   const zone = h("label", { class: "dropzone", for: "file" }, h("span", { html: icon("upload").innerHTML, style: { display: "inline-flex" } }),
     h("b", {}, "Choisir un fichier JSON"), h("span", {}, "ou le glisser ici (données initiales ou sauvegarde)"));
   const result = h("div", {});
+  let carteF = acheteur ? carteFournisseurs(store) : null;
 
   async function lire(file) {
     result.replaceChildren();
@@ -23,13 +24,16 @@ export function render(page, { store, auth, setSubtitle, acheteur }) {
     catch (e) { toast(e.message || "Fichier illisible", "error"); return; }
     const bar = h("div", {});
     const btn = h("button", { class: "btn primary", onclick: async () => {
-      if (!(await confirmer("Importer ces données ?", "Les jours déjà présents à ces dates seront remplacés par ceux du fichier. Les autres jours ne sont pas modifiés.", { ok: "Importer" }))) return;
+      if (!(await confirmer("Importer ces données ?", jours ? "Les jours déjà présents à ces dates seront remplacés par ceux du fichier. Les autres jours ne sont pas modifiés." : "Les données du fichier sont ajoutées ; rien d'autre n'est modifié.", { ok: "Importer" }))) return;
       btn.disabled = true;
       const prog = h("div", { class: "progress" }, bar);
       result.append(prog);
       try {
         const n = await store.importAll(json, (p) => { bar.style.width = `${Math.round(p * 100)}%`; });
-        toast(`${fmt(n)} éléments importés`);
+        const nj = info.n.scolaire + info.n.mercredis + info.n.vacances;
+        toast("Importé : " + [nj ? `${fmt(nj)} jours` : null, info.n.achats ? `${fmt(info.n.achats)} lignes d'achats` : null,
+          info.n.fournisseurs ? `${fmt(info.n.fournisseurs)} fournisseurs` : null].filter(Boolean).join(", ") || `Importé : ${fmt(n)} éléments`);
+        if (carteF) { const nouvelle = carteFournisseurs(store); carteF.replaceWith(nouvelle); carteF = nouvelle; } // liste des fournisseurs à jour
         btn.replaceChildren(h("span", { html: icon("check").innerHTML, style: { display: "inline-flex" } }), "Import terminé");
       } catch (e) {
         console.error(e);
@@ -37,14 +41,18 @@ export function render(page, { store, auth, setSubtitle, acheteur }) {
         btn.disabled = false;
       }
     } }, "Importer");
-    result.replaceChildren(
-      h("div", { class: "summary" },
-        h("div", {}, h("b", {}, fmt(info.n.scolaire)), h("span", {}, "jours écoles")),
-        h("div", {}, h("b", {}, fmt(info.n.mercredis)), h("span", {}, "mercredis")),
-        h("div", {}, h("b", {}, fmt(info.n.vacances)), h("span", {}, "jours vacances")),
-        h("div", {}, h("b", {}, fmt(info.n.periodes)), h("span", {}, "périodes")),
-        info.n.achats ? h("div", {}, h("b", {}, fmt(info.n.achats)), h("span", {}, "lignes d'achats")) : null),
-      h("p", {}, `Du ${long(info.de)} au ${long(info.a)}.`), btn);
+    const jours = info.n.scolaire + info.n.mercredis + info.n.vacances + info.n.periodes > 0;
+    result.replaceChildren(...[
+      h("div", { class: "summary" }, ...[
+        jours ? h("div", {}, h("b", {}, fmt(info.n.scolaire)), h("span", {}, "jours écoles")) : null,
+        jours ? h("div", {}, h("b", {}, fmt(info.n.mercredis)), h("span", {}, "mercredis")) : null,
+        jours ? h("div", {}, h("b", {}, fmt(info.n.vacances)), h("span", {}, "jours vacances")) : null,
+        jours ? h("div", {}, h("b", {}, fmt(info.n.periodes)), h("span", {}, "périodes")) : null,
+        info.n.achats ? h("div", {}, h("b", {}, fmt(info.n.achats)), h("span", {}, "lignes d'achats")) : null,
+        info.n.fournisseurs ? h("div", {}, h("b", {}, fmt(info.n.fournisseurs)), h("span", {}, "fournisseurs")) : null].filter(Boolean)),
+      info.de ? h("p", {}, `Du ${long(info.de)} au ${long(info.a)}.`) : null,
+      info.n.fournisseurs ? h("p", { class: "note" }, "Les fournisseurs sont ajoutés à la liste de la saisie facture (ceux déjà présents ne sont pas dupliqués).") : null,
+      btn].filter(Boolean));
   }
   input.addEventListener("change", () => input.files[0] && lire(input.files[0]));
   zone.addEventListener("dragover", (e) => { e.preventDefault(); zone.classList.add("over"); });
@@ -167,7 +175,7 @@ export function render(page, { store, auth, setSubtitle, acheteur }) {
             catch (e) { toast(auth.messageErreur(e), "error"); }
           } }, "Changer le mot de passe"),
           h("button", { class: "btn danger", onclick: () => auth.logout() }, ico("logout"), "Se déconnecter"))),
-      acheteur ? carteFournisseurs(store) : null,
+      carteF,
       carteCleApi(auth.currentUid?.()),
       h("div", { class: "card" }, h("div", { class: "card-head" }, h("h2", {}, "Règles de sécurité Firebase")),
         h("p", {}, "À recoller dans Firebase après une mise à jour du site qui l'indique (nouvelles fonctions, nouveau compte)."),
