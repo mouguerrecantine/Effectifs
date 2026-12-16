@@ -133,8 +133,13 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et 
 
 1. **Connexion** — e-mail, mot de passe (afficher/masquer), « mot de passe oublié » (e-mail Firebase), fond animé.
 2. **Tableau de bord** — 4 indicateurs animés (repas, goûters, jours travaillés, moyenne/jour) avec variation vs N-1,
-   graphique empilé repas/mois (écoles, mercredis, vacances) + courbe N-1, repas par école, répartition,
-   carte **« Comparaison avec N-1 — à date »** (`carteComparaison` de `views/commun.js` ; déplacée du Bilan annuel à la demande de
+   graphique empilé repas/mois (écoles, mercredis, vacances) + courbe N-1 (pleine hauteur de la ligne), à droite :
+   **compte acheteur** = carte **« Achats EGalim »** (`js/achats/carte-egalim.js`, SVG fait main) : deux anneaux concentriques
+   0–100 % (extérieur durables EGalim ambre→orange, intérieur bio vert→cyan) avec un trait blanc au niveau de l'objectif (50 % / 20 %),
+   au centre le **coût moyen des denrées par repas** HT (+ TTC), deux tuiles (valeur, objectif, « ✓ objectif atteint » ou
+   « encore x pts »), lien vers `#/bilan?onglet=achats` (le bilan lit `?onglet=`) ; mêmes chiffres que l'onglet du bilan (`calculerBilanAchats`) ;
+   sans facture = message + « Saisir une facture ». **Autre compte** = repas par école + répartition (inchangé).
+   Puis carte **« Comparaison avec N-1 — à date »** (`carteComparaison` de `views/commun.js` ; déplacée du Bilan annuel à la demande de
    l'utilisateur), dernières saisies.
 3. **Repas & goûters** — pastilles de mois, grille lun/mar/jeu/ven (fériés et vacances grisés), totaux live, indicateurs du mois.
 4. **Mercredis** — idem, uniquement les mercredis.

@@ -170,3 +170,45 @@ table.ach-table { width: 100%; border-collapse: separate; border-spacing: 0; fon
 .mc-periode .summary { grid-template-columns: 1fr 1.4fr 1fr; }
 .mc-periode .summary b { white-space: nowrap; }
 @media (max-width: 1100px) { .mc-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- Tableau de bord : carte « Achats EGalim » (anneaux) ---------- */
+.eg-carte { display: flex; flex-direction: column; position: relative; overflow: hidden; }
+.eg-carte::before { /* halo doux derrière les anneaux */
+  content: ""; position: absolute; left: 50%; top: 44%; width: 300px; height: 300px; transform: translate(-50%, -50%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--c-gouters) 16%, transparent) 0%, color-mix(in srgb, var(--c-vacances) 9%, transparent) 42%, transparent 70%);
+  pointer-events: none;
+}
+.eg-carte > * { position: relative; }
+.eg-anneau { position: relative; width: min(100%, 236px); aspect-ratio: 1; margin: 4px auto 14px; }
+.eg-svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.eg-piste { opacity: .13; }
+.eg-arc { transition: stroke-dashoffset 1.5s cubic-bezier(.22, 1, .36, 1); filter: drop-shadow(0 0 6px rgba(0, 0, 0, .35)); }
+.eg-obj { opacity: 0; animation: eg-obj .45s ease-out both; }
+.eg-obj-fond { stroke: var(--surface); stroke-width: 6; stroke-linecap: round; }
+.eg-obj-trait { stroke: #f8fafc; stroke-width: 2.6; stroke-linecap: round; }
+@keyframes eg-obj { from { opacity: 0; } to { opacity: 1; } }
+.eg-centre { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
+.eg-centre-l { font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.eg-montant { font-size: 30px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.15; margin: 2px 0 1px; }
+.eg-centre-s { font-size: 12px; color: var(--muted); }
+.eg-centre-ttc { margin-top: 5px; font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.eg-legende { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.eg-item { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; background: color-mix(in srgb, var(--eg) 6%, var(--surface));
+  border-top: 2px solid var(--eg); animation: pop .5s var(--ease, ease) both; }
+.eg-item:nth-child(2) { animation-delay: .08s; }
+.eg-item-l { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.eg-point { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.eg-item-v { font-size: 22px; font-weight: 800; letter-spacing: -.01em; font-variant-numeric: tabular-nums; margin: 3px 0 0; color: var(--eg); }
+.eg-item-o { font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
+.eg-etat { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; }
+.eg-etat.ok { background: color-mix(in srgb, var(--c-gouters) 16%, transparent); color: var(--c-gouters); }
+.eg-etat.ko { background: color-mix(in srgb, var(--c-total) 16%, transparent); color: var(--c-total); }
+.eg-lien { margin-top: auto; padding-top: 12px; font-size: 12px; color: var(--muted); text-align: center; }
+.eg-lien:hover { color: var(--text); }
+.eg-vide { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 18px 8px; color: var(--muted); }
+.eg-vide .ico { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; color: var(--c-achats);
+  background: color-mix(in srgb, var(--c-achats) 14%, transparent); }
+.eg-vide .ico svg { width: 22px; height: 22px; }
+.eg-vide p { margin: 0; max-width: 260px; font-size: 13px; }
+.eg-statique .eg-arc, .eg-statique .eg-obj, .eg-statique .eg-item { transition: none; animation: none; opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .eg-arc { transition: none; } .eg-obj, .eg-item { animation: none; opacity: 1; } }

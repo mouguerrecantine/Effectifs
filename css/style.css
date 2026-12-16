@@ -481,3 +481,6 @@ table.grid-table { width: 100%; border-collapse: separate; border-spacing: 0; fo
   .page, .stagger > *, .grid-table tbody tr { animation: none !important; }
   *, *::before, *::after { transition: none !important; }
 }
+/* Tableau de bord : le graphique « Repas par mois » occupe toute la hauteur de la ligne */
+.dash-grid > .card:first-child { display: flex; flex-direction: column; }
+.dash-grid > .card:first-child .chart-box { flex: 1; min-height: 300px; }

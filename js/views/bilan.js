@@ -125,7 +125,8 @@ export async function render(page, { year, data, store, setSubtitle, acheteur })
 
   const els = {};
   const chips = {};
-  let actif = "repas";
+  const demande = new URLSearchParams(location.hash.split("?")[1] || "").get("onglet"); // ex. #/bilan?onglet=achats
+  let actif = onglets.some((o) => o.k === demande) ? demande : "repas";
   const choisir = (k) => {
     actif = k;
     for (const o of onglets) { els[o.k].classList.toggle("active", o.k === k); chips[o.k].classList.toggle("active", o.k === k); }

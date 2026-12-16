@@ -4,9 +4,12 @@ import { MOIS_COURT, REPAS } from "../metier.js";
 import { bilan, comparaison, libelleN1, variation, repasScolaire, repasMercredi, repasVacances } from "../calcul.js";
 import { long, short } from "../dates.js";
 import { kpi, vide, carteComparaison } from "./commun.js";
+import { calculerBilanAchats } from "../achats/bilan-achats.js";
+import { carteEgalim } from "../achats/carte-egalim.js";
 
-export async function render(page, { year, data, store, setSubtitle }) {
-  const prev = await store.loadYear(year - 1).catch(() => null);
+export async function render(page, { year, data, store, setSubtitle, acheteur }) {
+  const [prev, factures] = await Promise.all([store.loadYear(year - 1).catch(() => null),
+    acheteur ? store.chargerAchats(year).catch((e) => { console.error(e); return e?.code === "permission-denied" ? "refus" : null; }) : null]);
   const b = bilan(data);
   const t = b.totaux;
   // Comparaison « à date » : l'année précédente jusqu'au même jour que le dernier jour saisi.
@@ -63,12 +66,13 @@ export async function render(page, { year, data, store, setSubtitle }) {
         h("div", { class: "chips" }, repart.map((r) => h("span", { class: "tag" }, h("span", { class: "sw", style: { background: `var(${r.c})` } }), r.l)),
           comp ? h("span", { class: "tag" }, h("span", { class: "sw", style: { background: "var(--faint)" } }), libN1) : null)),
       h("div", { class: "chart-box" }, canvas)),
-    h("div", { class: "grid" },
-      h("div", { class: "card" }, h("div", { class: "card-head" }, h("h2", {}, "Repas par école"), h("span", { class: "hint" }, "année " + year)), bars),
-      h("div", { class: "card" }, h("div", { class: "card-head" }, h("h2", {}, "Répartition")),
-        h("div", { class: "list" }, repart.map((r) => h("div", { class: "list-item" },
-          h("span", { class: "tag" }, h("span", { class: "sw", style: { background: `var(${r.c})` } }), r.l),
-          h("b", {}, `${fmt(r.n)} · ${fmt(t.repasTotal ? (r.n / t.repasTotal) * 100 : 0, 1)} %`))))))));
+    acheteur ? carteEgalim(Array.isArray(factures) ? calculerBilanAchats(factures, data) : factures, year)
+      : h("div", { class: "grid" },
+        h("div", { class: "card" }, h("div", { class: "card-head" }, h("h2", {}, "Repas par école"), h("span", { class: "hint" }, "année " + year)), bars),
+        h("div", { class: "card" }, h("div", { class: "card-head" }, h("h2", {}, "Répartition")),
+          h("div", { class: "list" }, repart.map((r) => h("div", { class: "list-item" },
+            h("span", { class: "tag" }, h("span", { class: "sw", style: { background: `var(${r.c})` } }), r.l),
+            h("b", {}, `${fmt(r.n)} · ${fmt(t.repasTotal ? (r.n / t.repasTotal) * 100 : 0, 1)} %`))))))));
 
   if (comp) page.append(h("div", { class: "stagger" }, carteComparaison(year, t, comp)));
 
