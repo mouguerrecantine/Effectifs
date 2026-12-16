@@ -74,9 +74,9 @@ async function exportExcel(year, tabs, b, comp, achats) {
 
 export async function render(page, { year, data, store, setSubtitle, acheteur }) {
   const [prec, factures] = await Promise.all([store.loadYear(year - 1).catch(() => null),
-    acheteur ? store.chargerAchats(year).catch((e) => { console.error(e); return e?.code === "permission-denied" ? "refus" : null; }) : null]);
+    store.chargerAchats(year).catch((e) => { console.error(e); return e?.code === "permission-denied" ? "refus" : null; })]);
   const achats = Array.isArray(factures) ? calculerBilanAchats(factures, data) : null;
-  const onglets = acheteur ? [...ONGLETS, { k: "achats", l: "Achats EGalim", color: "--c-achats" }] : ONGLETS;
+  const onglets = [...ONGLETS, { k: "achats", l: "Achats EGalim", color: "--c-achats" }]; // lecture pour les deux comptes
   const comp = comparaison(data, prec);
   const lib = comp ? libelleN1(year, comp) : "";
   const tp = comp?.totaux || {};
@@ -120,7 +120,7 @@ export async function render(page, { year, data, store, setSubtitle, acheteur })
       table(tabs.vacances)],
     achats: factures === "refus"
       ? [h("div", { class: "card empty" }, h("h3", {}, "Achats non autorisés par Firebase"), h("p", {}, "Recollez les règles de sécurité (Paramètres > Règles de sécurité Firebase)."))]
-      : sectionAchats(achats, year),
+      : sectionAchats(achats, year, { acheteur }),
   };
 
   const els = {};

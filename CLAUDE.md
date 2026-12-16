@@ -12,7 +12,7 @@ Nom affiché du site : **« Outils cuisine »** (menus, titre d'onglet, connexio
 |---|---|
 | Hébergement | GitHub Pages, dépôt **public** `mouguerrecantine/Effectifs`, branche `main`, racine `/` |
 | Données / connexion | Firebase (Spark gratuit) : Firestore + Authentication e-mail/mot de passe |
-| Achats EGalim | Outils **réservés au compte acheteur** (`UID_ACHETEUR` = `U6kvmRU7vlNwCJV3xCN8eq5rRDu2` dans `js/metier.js`, `isAcheteur()` des règles) : menu « Achats », onglet du bilan, fournisseurs, écriture/suppression des achats. L'autre compte peut **lire** `achats` (carte « Achats EGalim » du tableau de bord, sans bouton de saisie ni lien vers le bilan) ; `store.js` (`estAcheteur`) n'écrit jamais d'achats/fournisseurs depuis l'autre compte (import, restauration). Identifié par UID (jamais l'e-mail dans le dépôt public) |
+| Achats EGalim | Outils **réservés au compte acheteur** (`UID_ACHETEUR` = `U6kvmRU7vlNwCJV3xCN8eq5rRDu2` dans `js/metier.js`, `isAcheteur()` des règles) : menu « Achats », onglet du bilan, fournisseurs, écriture/suppression des achats. L'autre compte peut **lire** `achats` (carte « Achats EGalim » du tableau de bord + onglet « Achats EGalim » du bilan avec loupes, feuille Excel, page 6 du PDF ; jamais de bouton de saisie) ; `store.js` (`estAcheteur`) n'écrit jamais d'achats/fournisseurs depuis l'autre compte (import, restauration). Identifié par UID (jamais l'e-mail dans le dépôt public) |
 | Utilisateurs | **Deux comptes autorisés** (UID `U6kvmRU7vlNwCJV3xCN8eq5rRDu2` et `MoEwhR3kINX6N1ZTkMFUGWtNVXb2`, liste dans `isOwner()` de `firestore.rules`), créés à la main dans la console Firebase. Pas d'inscription depuis le site |
 | Bilans | Par **année civile** (2025, 2026, 2027…) — plus d'années scolaires « 2025-2026 » |
 | Colonne « Adultes » (repas écoles) | **Retirée** de l'interface (jamais utilisée). Champ `repasAdultes` encore écrit à 0 par `store.js` car exigé par les règles publiées. Les seuls « adultes » restants : pique-nique adultes (vacances) |
@@ -140,8 +140,7 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et 
    0–100 % (extérieur durables EGalim ambre→orange, intérieur bio vert→cyan) avec un trait blanc au niveau de l'objectif (50 % / 20 %),
    au centre le **coût moyen des denrées par repas** HT (+ TTC), deux tuiles (valeur, objectif, « ✓ objectif atteint » ou
    « encore x pts »), lien vers `#/bilan?onglet=achats` (le bilan lit `?onglet=`) ; mêmes chiffres que l'onglet du bilan (`calculerBilanAchats`) ;
-   sans facture = message (+ « Saisir une facture » pour l'acheteur). **Les deux comptes** voient la carte ; l'autre compte n'a ni bouton de saisie
-   ni lien vers le bilan (pied = total des achats + nombre de repas).
+   sans facture = message (+ « Saisir une facture » pour l'acheteur). **Les deux comptes** voient la carte et son lien vers le bilan ; l'autre compte n'a pas de bouton de saisie.
    Puis carte **« Comparaison avec N-1 — à date »** (`carteComparaison` de `views/commun.js` ; déplacée du Bilan annuel à la demande de
    l'utilisateur), dernières saisies.
 3. **Repas & goûters** — pastilles de mois, grille lun/mar/jeu/ven (fériés et vacances grisés), totaux live, indicateurs du mois.
@@ -248,7 +247,7 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et 
    de la macro : cantine_id, description, fournisseur, date, prix_ht, famille_produits, caracteristiques, definition_local) ;
    les factures exportées sont marquées « Exportée le … » (avertissement si réexport, option pour les exclure). Lignes
    historiques jamais exportées. Paramètres : carte « Fournisseurs » (ajout, renommage, suppression, cantine_id).
-   **Bilan annuel → onglet « Achats EGalim »** (acheteur seulement) : formules de la page Bilan du classeur « Indicateurs achats
+   **Bilan annuel → onglet « Achats EGalim »** (les deux comptes, en lecture ; « Saisir une facture » pour l'acheteur seulement) : formules de la page Bilan du classeur « Indicateurs achats
    bioLocal_egalim » (total HT/TTC ×1,055, coût denrées / repas, bio, bio local, SIQO, HVE…, local, durables ≥ 50 %, bio ≥ 20 %,
    viandes/poissons EGalim), du 1er janvier à la **dernière facture saisie** ; nombre de repas = **repas + goûters de toutes les activités
    du site** sur la même période ; **loupe** sur chaque indicateur = détail mois par mois. + feuille Excel « Achats EGalim »

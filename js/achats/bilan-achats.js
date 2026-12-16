@@ -76,12 +76,13 @@ function detail(l, res) {
 }
 
 /** Contenu de l'onglet « Achats EGalim ». */
-export function sectionAchats(res, year) {
+export function sectionAchats(res, year, { acheteur = true } = {}) {
   if (!res) {
     return [h("div", { class: "card empty" }, h("div", { class: "ico", html: icon("facture").innerHTML }),
       h("h3", {}, `Aucun achat saisi en ${year}`),
-      h("p", {}, "Le bilan EGalim se calcule à partir des factures saisies (menu Achats)."),
-      h("a", { class: "btn primary", href: "#/achats-saisie" }, "Saisir une facture"))];
+      h("p", {}, acheteur ? "Le bilan EGalim se calcule à partir des factures saisies (menu Achats)."
+        : "Le bilan EGalim s'affichera ici dès que des factures auront été saisies."),
+      acheteur ? h("a", { class: "btn primary", href: "#/achats-saisie" }, "Saisir une facture") : null)];
   }
   const t = res.total;
   const kpis = h("div", { class: "bil-ach-grid stagger" },

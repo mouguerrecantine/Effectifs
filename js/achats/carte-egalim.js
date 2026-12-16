@@ -1,7 +1,7 @@
-// Carte « Achats EGalim » du tableau de bord (compte acheteur) : deux anneaux concentriques
+// Carte « Achats EGalim » du tableau de bord (les deux comptes ; bouton de saisie pour l'acheteur seulement) : deux anneaux concentriques
 // (durables EGalim à l'extérieur, bio à l'intérieur) avec un repère à l'objectif, et au centre
 // le coût moyen des denrées par repas. Lecture d'un coup d'œil.
-import { h, icon, eur, pct, fmt } from "../ui.js";
+import { h, icon, eur, pct } from "../ui.js";
 import { short } from "../dates.js";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -105,8 +105,7 @@ export function carteEgalim(res, year, { acheteur = true } = {}) {
     tete(`${year} · au ${short(res.arret)}`),
     h("div", { class: "eg-anneau" }, dessin, centre),
     legende,
-    acheteur ? h("a", { class: "eg-lien", href: "#/bilan?onglet=achats" }, `${eur(t.total)} d'achats HT · détail dans le bilan →`)
-      : h("span", { class: "eg-lien" }, `${eur(t.total)} d'achats HT · ${fmt(t.repas)} repas et goûters`));
+    h("a", { class: "eg-lien", href: "#/bilan?onglet=achats" }, `${eur(t.total)} d'achats HT · détail dans le bilan →`));
 
   // Animation une fois la carte affichée.
   const go = () => { parts.forEach((p) => p.lancer()); compterEuros(montant, t.coutRepas); };
