@@ -82,6 +82,7 @@ js/xlsx.js               générateur .xlsx mis en forme générique (styles, fo
 js/views/agrimer-saisie.js, agrimer-bilan.js   pages « Tableaux de saisie » et « Bilan » de France Agrimer
 js/agrimer/quantites.js  quantités livrées France Agrimer (pur) : produits, groupes, totaux, années scolaires
 js/views/agrimer-quantites.js  page « Quantités » (une ligne par date choisie, Bourg / Elizaberry)
+js/agrimer/export-quantites.js  classeur Excel des quantités (Synthèse, Bourg, Elizaberry)
 css/agrimer.css          styles France Agrimer (sous-onglets des écoles, bilan, fenêtre d'export)
 outils/extraire_agrimer.py reprise du classeur « CALCULATEUR EFFECTIFS » (France Agrimer) → JSON importable
 outils/extraire_agrimer_quantites.py reprise du classeur « CALCULATEUR JEF » (quantités France Agrimer) → JSON importable
@@ -293,6 +294,11 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et 
    d'unité affichée (le classeur n'en donne pas). Lignes triées par date, sous-total par mois, ligne TOTAL (= formule `SUM` du classeur),
    indicateurs (total fruits et légumes, total produits laitiers, lignes). Enregistrement auto 0,7 s, poubelle par ligne (confirmation si remplie),
    une ligne restée vide n'est pas enregistrée. Haut de page fixe comme la saisie (`.ag-fixe`). Rien dans le Bilan France Agrimer.
+   **Exporter Excel** (bouton à droite des onglets d'école) → `France_Agrimer_quantites_AAAA-AAAA.xlsx` (année scolaire affichée, les deux écoles ;
+   `js/agrimer/export-quantites.js` + `js/xlsx.js`) : **Synthèse** (totaux par produit Bourg / Elizaberry / Total, groupés Fruits et légumes /
+   Produits laitiers avec sous-totaux et nombre de livraisons ; puis tableau des 12 mois sept.→août, mois vides en « — », total de l'année),
+   **Bourg** et **Elizaberry** (comme la page : bandeau à la couleur de l'école, en-têtes groupés colorés, une ligne par livraison « lun. 05/10/2026 »,
+   sous-total par mois, TOTAL, total par groupe ; en-têtes et dates figés, A4 paysage). Format de nombre Standard (pas de `#,##0.###`, qui laisse « 114, »).
 7. **Paramètres** — sauvegardes, import JSON, compte, règles Firebase, et **« Clé API Gemini »** (utilisée par Epack) : saisie par l'utilisateur,
    stockée **uniquement dans le navigateur** (`localStorage` `eff.cleApi.<uid>`, `js/cle-api.js` : `lireCleApi(uid)`),
    jamais envoyée à Firebase ni incluse dans les sauvegardes ; affichage masqué (4 derniers caractères). Pas de choix de

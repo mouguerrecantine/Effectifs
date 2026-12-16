@@ -86,6 +86,19 @@ export async function render(page, { store, setSubtitle }) {
     l.inputs?.[0]?.focus();
   }
 
+  // ---------- Export Excel (année scolaire affichée, les deux écoles) ----------
+  async function exporter() {
+    await flush();
+    const donnees = Object.fromEntries(Object.entries(lignes).map(([k, m]) => [k, [...m.values()].map((l) => ({ date: l.date, ...l.values }))]));
+    if (!Object.values(donnees).some((liste) => liste.some((l) => !ligneVide(l)))) { toast(`Aucune livraison saisie pour l'année scolaire ${libelleScolaire(saison)}.`, "error"); return; }
+    try {
+      const [{ construireClasseurQte, nomFichierQte }, { telechargerClasseur }] = await Promise.all([import("../agrimer/export-quantites.js"), import("../xlsx.js")]);
+      const { feuilles, S } = construireClasseurQte(donnees, saison);
+      telechargerClasseur(feuilles, S, nomFichierQte(saison));
+      toast("Fichier Excel téléchargé.");
+    } catch (e) { console.error(e); toast("L'export Excel a échoué.", "error"); }
+  }
+
   async function supprimer(l) {
     if (!ligneVide(l.values) && !(await confirmer("Supprimer cette ligne ?", `${ecole.l}, ${long(l.date)} : les quantités saisies seront effacées.`, { ok: "Supprimer", danger: true }))) return;
     clearTimeout(l.timer); l.timer = null;
@@ -146,7 +159,8 @@ export async function render(page, { store, setSubtitle }) {
   function dessinerOnglets() {
     onglets.replaceChildren(...ECOLES_QTE.map((e) => h("button", { class: `ag-ecole ${e === ecole ? "active" : ""}`, role: "tab",
       "aria-selected": String(e === ecole), style: { "--ec": e.couleur }, onclick: () => choisirEcole(e) },
-    h("span", { class: "pt" }), e.l, h("span", { class: "nb", title: "Lignes saisies cette année scolaire" }, "0"))));
+    h("span", { class: "pt" }), e.l, h("span", { class: "nb", title: "Lignes saisies cette année scolaire" }, "0"))),
+    h("button", { class: "btn ag-export", onclick: exporter, title: `Toutes les livraisons de l'année scolaire ${libelleScolaire(saison)} (Bourg et Elizaberry)` }, icon("excel"), "Exporter Excel"));
   }
 
   const rangs = PRODUITS.map((p, j) => PRODUITS.slice(0, j).filter((x) => x.g === p.g).length);

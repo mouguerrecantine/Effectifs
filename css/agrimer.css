@@ -95,3 +95,4 @@
 .ag-suppr svg { width: 15px; height: 15px; }
 .ag-qte .grid-table td.status { width: 70px; padding-right: 6px; }
 @media (max-width: 820px) { .kpis.k3 { grid-template-columns: 1fr; } .ag-ajout { width: 100%; } .ag-ajout .input { flex: 1; } }
+.ag-ecoles .ag-export { margin-left: auto; align-self: center; }
