@@ -5,7 +5,7 @@ import { h, icon, eur, pct, fmt } from "../ui.js";
 import { MOIS } from "../metier.js";
 import { bilan, jusqua } from "../calcul.js";
 import { long } from "../dates.js";
-import { LIGNES_BILAN, TYPES, FAMILLES, lignesPlates, bilanAchats, repasParMois } from "./egalim.js";
+import { LIGNES_BILAN, OBJECTIF_BIO, OBJECTIF_DURABLE, TYPES, FAMILLES, lignesPlates, bilanAchats, repasParMois } from "./egalim.js";
 
 /** Calcule le bilan des achats d'une année. `factures` = achats de l'année, `data` = effectifs de l'année. */
 export function calculerBilanAchats(factures, data) {
@@ -88,8 +88,8 @@ export function sectionAchats(res, year, { acheteur = true } = {}) {
   const kpis = h("div", { class: "bil-ach-grid stagger" },
     carteKpi("Achats alimentaires HT", eur(t.total), `${eur(t.ttc)} TTC · ${fmt(t.nb)} lignes`, "--c-achats"),
     carteKpi("Coût denrées par repas", t.coutRepas == null ? "–" : eur(t.coutRepas), `${t.coutRepasTtc == null ? "–" : eur(t.coutRepasTtc)} TTC · ${fmt(t.repas)} repas et goûters`, "--c-scolaire"),
-    carteKpi("Produits bio", pct(t.pBio), h("span", {}, "Objectif 20 % ", objectifPill(t.pBio, 0.2)), "--c-gouters", { v: t.pBio, obj: 0.2 }),
-    carteKpi("Produits durables EGalim", pct(t.pDurable), h("span", {}, "Objectif 50 % ", objectifPill(t.pDurable, 0.5)), "--c-vacances", { v: t.pDurable, obj: 0.5 }));
+    carteKpi("Produits bio", pct(t.pBio), h("span", {}, `Objectif ${pct(OBJECTIF_BIO, 0)} `, objectifPill(t.pBio, OBJECTIF_BIO)), "--c-gouters", { v: t.pBio, obj: OBJECTIF_BIO }),
+    carteKpi("Produits durables EGalim", pct(t.pDurable), h("span", {}, `Objectif ${pct(OBJECTIF_DURABLE, 0)} `, objectifPill(t.pDurable, OBJECTIF_DURABLE)), "--c-vacances", { v: t.pDurable, obj: OBJECTIF_DURABLE }));
 
   const corps = h("tbody", {});
   let ouvert = null;
@@ -153,7 +153,7 @@ export function feuilleAchats(X, res, year) {
     ["Indicateur", "Valeur", "Unité", "Montant (€)", "Objectif"],
     ...LIGNES_BILAN.map((l) => (l.g ? [l.g.toUpperCase()] : [l.l, num(l, t), l.f === "pct" ? "%" : l.f === "n" ? "repas" : "€ HT",
       l.f === "pct" ? +(l.m ? t[l.m] : t.local + t.bio).toFixed(2) : l.k2 ? +(t[l.k2] || 0).toFixed(2) : null,
-      l.objectif ? `${l.objectif * 100} %` : null])),
+      l.objectif ? `${Math.round(l.objectif * 100)} %` : null])),
     [], ["MOIS PAR MOIS"],
     ["Mois", ...COLONNES_MOIS.map((c) => (c.f === "pct" ? `${c.l} (%)` : c.f === "n" ? c.l : `${c.l} (€)`))],
     ...res.parMois.map((ind, i) => [MOIS[i], ...COLONNES_MOIS.map((c) => {

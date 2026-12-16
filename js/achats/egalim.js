@@ -110,6 +110,9 @@ export function lignesPlates(factures) {
 // ---------------------------------------------------------------------------
 // Bilan (formules de la page « Bilan » du classeur Indicateurs).
 export const TVA = 1.055;
+/** Objectifs (choix de l'utilisateur) : bio ≥ 40 %, produits durables EGalim ≥ 50 %. Seul endroit où les changer. */
+export const OBJECTIF_BIO = 0.4;
+export const OBJECTIF_DURABLE = 0.5;
 
 const VIANDES_EGALIM_TYPES = ["Bio non local", "Bio ET local", "HVE + fermier + pêche durable ET local",
   "HVE + fermier + pêche durable NON local", "LR+AOP+IGP ET local", "LR+AOP+IGP non local"];
@@ -165,13 +168,13 @@ export const LIGNES_BILAN = [
   { k: "repas", l: "Nombre de repas sur la période (repas + goûters, toutes activités)", f: "n" },
   { k: "coutRepas", l: "Coût du repas — denrées alimentaires seules (HT)", f: "eur2", k2: "coutRepasTtc", fort: true },
   { g: "Introduction de produits bio, locaux et durables" },
-  { k: "pBio", l: "Produits bio (bio locaux + bio non locaux)", f: "pct", m: "bio", objectif: 0.2, fort: true },
+  { k: "pBio", l: "Produits bio (bio locaux + bio non locaux)", f: "pct", m: "bio", objectif: OBJECTIF_BIO, fort: true },
   { k: "pBioLocal", l: "Produits bio locaux", f: "pct", m: "bioLocal" },
   { k: "pSiqo", l: "Label Rouge, AOP ou IGP (SIQO)", f: "pct", m: "siqo" },
   { k: "pAutres", l: "HVE, produits fermiers ou pêche durable", f: "pct", m: "autres" },
   { k: "pAppro", l: "Appro direct producteur (performance environnementale)", f: "pct", m: "appro" },
   { k: "pLocal", l: "Produits locaux", f: "pct", m: "local" },
-  { k: "pDurable", l: "Produits durables EGalim (bio + SIQO + HVE/fermier/pêche + appro direct)", f: "pct", m: "durable", objectif: 0.5, fort: true },
+  { k: "pDurable", l: "Produits durables EGalim (bio + SIQO + HVE/fermier/pêche + appro direct)", f: "pct", m: "durable", objectif: OBJECTIF_DURABLE, fort: true },
   { k: "pBioOuLocal", l: "Total produits bio et/ou locaux", f: "pct", m: "", fort: true },
   { g: "Viandes et poissons" },
   { k: "viandes", l: "Viandes et volailles (françaises et hors France)", f: "eur" },

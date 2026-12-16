@@ -3,6 +3,7 @@
 // le coût moyen des denrées par repas. Lecture d'un coup d'œil.
 import { h, icon, eur, pct } from "../ui.js";
 import { short } from "../dates.js";
+import { OBJECTIF_BIO, OBJECTIF_DURABLE } from "./egalim.js";
 
 const NS = "http://www.w3.org/2000/svg";
 const svg = (tag, attrs = {}, ...enfants) => {
@@ -16,8 +17,8 @@ const borne = (v) => Math.min(1, Math.max(0, v || 0));
 
 const TAILLE = 240, C = TAILLE / 2, EP = 17; // taille du dessin, centre, épaisseur des anneaux
 const ANNEAUX = [
-  { k: "pDurable", l: "Produits durables EGalim", court: "Durables EGalim", obj: 0.5, r: 104, c1: "#fbbf24", c2: "#fb923c", var: "--c-vacances" },
-  { k: "pBio", l: "Produits bio", court: "Bio", obj: 0.2, r: 79, c1: "#34d399", c2: "#22d3ee", var: "--c-gouters" },
+  { k: "pDurable", l: "Produits durables EGalim", court: "Durables EGalim", obj: OBJECTIF_DURABLE, r: 104, c1: "#fbbf24", c2: "#fb923c", var: "--c-vacances" },
+  { k: "pBio", l: "Produits bio", court: "Bio", obj: OBJECTIF_BIO, r: 79, c1: "#34d399", c2: "#22d3ee", var: "--c-gouters" },
 ];
 
 /** Anime un montant en euros de 0 à `v`. */

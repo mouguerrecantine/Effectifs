@@ -160,7 +160,7 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et 
 2. **Tableau de bord** — 4 indicateurs animés (repas, goûters, jours travaillés, moyenne/jour) avec variation vs N-1,
    graphique empilé repas/mois (écoles, mercredis, vacances) + courbe N-1 (pleine hauteur de la ligne), à droite :
    **compte acheteur** = carte **« Achats EGalim »** (`js/achats/carte-egalim.js`, SVG fait main) : deux anneaux concentriques
-   0–100 % (extérieur durables EGalim ambre→orange, intérieur bio vert→cyan) avec un trait blanc au niveau de l'objectif (50 % / 20 %),
+   0–100 % (extérieur durables EGalim ambre→orange, intérieur bio vert→cyan) avec un trait blanc au niveau de l'objectif (50 % / 40 %, constantes `OBJECTIF_DURABLE` / `OBJECTIF_BIO` de `egalim.js`, seul endroit où les changer),
    au centre le **coût moyen des denrées par repas** HT (+ TTC), deux tuiles (valeur, objectif, « ✓ objectif atteint » ou
    « encore x pts »), lien vers `#/bilan?onglet=achats` (le bilan lit `?onglet=`) ; mêmes chiffres que l'onglet du bilan (`calculerBilanAchats`) ;
    sans facture = message (+ « Saisir une facture » pour l'acheteur). **Les deux comptes** voient la carte et son lien vers le bilan ; l'autre compte n'a pas de bouton de saisie.
@@ -279,7 +279,7 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et 
    les factures exportées sont marquées « Exportée le … » (avertissement si réexport, option pour les exclure). Lignes
    historiques jamais exportées. Paramètres : carte « Fournisseurs » (ajout, renommage, suppression, cantine_id).
    **Bilan annuel → onglet « Achats EGalim »** (les deux comptes, en lecture ; « Saisir une facture » pour l'acheteur seulement) : formules de la page Bilan du classeur « Indicateurs achats
-   bioLocal_egalim » (total HT/TTC ×1,055, coût denrées / repas, bio, bio local, SIQO, HVE…, local, durables ≥ 50 %, bio ≥ 20 %,
+   bioLocal_egalim » (total HT/TTC ×1,055, coût denrées / repas, bio, bio local, SIQO, HVE…, local, durables ≥ 50 %, bio ≥ 40 % (objectif de l'utilisateur, au lieu des 20 % de la loi),
    viandes/poissons EGalim), du 1er janvier à la **dernière facture saisie** ; nombre de repas = **repas + goûters de toutes les activités
    du site** sur la même période ; **loupe** sur chaque indicateur = détail mois par mois. + feuille Excel « Achats EGalim »
    + **page 6 du PDF**.

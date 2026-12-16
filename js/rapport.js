@@ -8,7 +8,7 @@ import { MOIS, MOIS_COURT, REPAS, PERIODES } from "./metier.js";
 import { bilan, variation, comparaison, libelleN1, lignesComparaison } from "./calcul.js";
 import { tableaux } from "./tableaux.js";
 import { long, short, today } from "./dates.js";
-import { LIGNES_BILAN } from "./achats/egalim.js";
+import { LIGNES_BILAN, OBJECTIF_BIO, OBJECTIF_DURABLE } from "./achats/egalim.js";
 import { valeur, valeur2, COLONNES_MOIS } from "./achats/bilan-achats.js";
 import { eur, pct } from "./ui.js";
 
@@ -256,8 +256,8 @@ function pageAchats(base, res) {
   h("div", { class: "r-kpis" },
     kpiTxt("Achats alimentaires HT", eur(t.total), "#db2777", `${eur(t.ttc)} TTC`),
     kpiTxt("Coût denrées / repas", t.coutRepas == null ? "–" : eur(t.coutRepas), C.scolaire, `${t.coutRepasTtc == null ? "–" : eur(t.coutRepasTtc)} TTC`),
-    kpiTxt("Produits bio", pct(t.pBio), C.gouters, obj(t.pBio, 0.2)),
-    kpiTxt("Produits durables EGalim", pct(t.pDurable), C.vacances, obj(t.pDurable, 0.5))),
+    kpiTxt("Produits bio", pct(t.pBio), C.gouters, obj(t.pBio, OBJECTIF_BIO)),
+    kpiTxt("Produits durables EGalim", pct(t.pDurable), C.vacances, obj(t.pDurable, OBJECTIF_DURABLE))),
   h("div", { class: "r-achats" },
     h("table", { class: "r-table r-ind" },
       h("thead", {}, h("tr", {}, h("th", {}, "Indicateur"), h("th", {}, "Valeur"), h("th", {}, "Montant"))),
