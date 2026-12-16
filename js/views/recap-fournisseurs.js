@@ -8,12 +8,12 @@ import { ECOLES_RECAP, QUALITES, UNITES, MAX_LIGNES, MAX_FOURNISSEURS, normalise
 const nf = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
 const virgule = (n) => (n == null ? "" : String(n).replace(".", ","));
 const COLONNES = [
-  { k: "p", l: "Dénomination de vente du produit livré", cls: "rc-p" },
-  { k: "q", l: "Qualité du produit", sous: "BIO, AOP, AOC, IGP, LABEL ROUGE ou CONVENTIONNEL", cls: "rc-q" },
-  { k: "f", l: "N° forfait", cls: "rc-f" },
+  { k: "p", l: "Dénomination de vente du produit livré", cls: "rc-p", ph: "Produit livré" },
+  { k: "q", l: "Qualité du produit", sous: "BIO, AOP, AOC, IGP, LABEL ROUGE ou CONVENTIONNEL", cls: "rc-q", ph: "BIO…" },
+  { k: "f", l: "N° forfait", cls: "rc-f", ph: "n°" },
   { k: "d", l: "Date de livraison", cls: "rc-d" },
-  { k: "r", l: "Référence du bordereau de livraison", cls: "rc-r" },
-  { k: "n", l: "Quantité livrée", cls: "rc-n" },
+  { k: "r", l: "Référence du bordereau de livraison", cls: "rc-r", ph: "Bordereau" },
+  { k: "n", l: "Quantité livrée", cls: "rc-n", ph: "0" },
   { k: "u", l: "Poids (Kg ou L)", cls: "rc-u" },
 ];
 
@@ -198,14 +198,14 @@ export async function render(page, { store, setSubtitle }, ecoleK) {
       const k = col.k;
       let el;
       if (k === "u") {
-        el = h("select", { class: "rc-in", "data-c": c, "aria-label": `${col.l}, ligne ${i + 1}` }, h("option", { value: "" }, "—"), UNITES.map((u) => h("option", { value: u, selected: l.u === u }, u)));
-        el.addEventListener("change", () => { l.u = el.value; changer(); });
+        el = h("select", { class: `rc-in ${l.u ? "" : "vide"}`, "data-c": c, "aria-label": `${col.l}, ligne ${i + 1}` }, h("option", { value: "" }, "—"), UNITES.map((u) => h("option", { value: u, selected: l.u === u }, u)));
+        el.addEventListener("change", () => { l.u = el.value; el.classList.toggle("vide", !l.u); changer(); });
       } else if (k === "d") {
-        el = h("input", { class: "rc-in", type: "date", value: l.d || "", max: "2099-12-31", "data-c": c, "aria-label": `${col.l}, ligne ${i + 1}` });
-        el.addEventListener("change", () => { l.d = el.value; changer(); });
+        el = h("input", { class: `rc-in ${l.d ? "" : "vide"}`, type: "date", value: l.d || "", max: "2099-12-31", "data-c": c, "aria-label": `${col.l}, ligne ${i + 1}` });
+        el.addEventListener("change", () => { l.d = el.value; el.classList.toggle("vide", !l.d); changer(); });
       } else {
         const num = k === "f" || k === "n";
-        el = h("input", { class: "rc-in", value: num ? virgule(l[k]) : l[k] || "", autocomplete: "off", "data-c": c, "aria-label": `${col.l}, ligne ${i + 1}`,
+        el = h("input", { class: "rc-in", value: num ? virgule(l[k]) : l[k] || "", placeholder: col.ph, autocomplete: "off", "data-c": c, "aria-label": `${col.l}, ligne ${i + 1}`,
           maxlength: k === "p" ? 200 : k === "r" ? 60 : 12, ...(num ? { inputmode: k === "f" ? "numeric" : "decimal" } : {}), ...(k === "q" ? { list: "rc-qualites" } : {}) });
         el.addEventListener("input", () => {
           if (num) {

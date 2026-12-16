@@ -266,8 +266,16 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et 
    Type EGalim : bio > SIQO (LR/AOP/IGP) > HVE/fermier/pêche durable > local > conventionnel (± « ET local ») ;
    **macro corrigée** : FERMIER compte dans « HVE + fermier + pêche durable » ; viande sans FRANCE ni LOCAL = « Viandes et volailles hors FR ».
    **Achats saisis** : filtres (dates, fournisseur, catégorie, type, recherche), total, sélection multiple, suppression.
-   **Ma cantine** : période de date à date (raccourcis), aperçu, export `MA_CANTINE_AAAA-MM-JJ.xlsx` feuille « MA CANTINE » (colonnes
-   de la macro : cantine_id, description, fournisseur, date, prix_ht, famille_produits, caracteristiques, definition_local) ;
+   **Ma cantine** : période de date à date (raccourcis), aperçu, export `MA_CANTINE_AAAA-MM-JJ.xlsx` feuille « MA CANTINE », import « par ID »
+   de Ma cantine, vérifié contre les schémas officiels (`data/schemas/imports/achats_id.json` / `achats_id_old.json` du dépôt public
+   `betagouv/ma-cantine`). **Nouveau format par défaut** (en place depuis 2026, seul accepté après la campagne de télédéclaration 2027, donc
+   obligatoire pour les achats 2027) : cantine_id, description, fournisseur, date, prix_ht, famille_produits, categories_egalim (BIO, LABEL_ROUGE,
+   AOCAOP, IGP, HVE, PECHE_DURABLE, RUP, FERMIER), origine (FRANCE si France ou Local), est_circuit_court (NON), est_local (OUI/NON),
+   definition_local (DEPARTEMENT si local), definition_local_km. **Ancien format** (colonnes de la macro : …, caracteristiques, definition_local)
+   au choix jusqu'au 31/03/2027 (`eff.maCantine.format`), puis masqué. Ma cantine refuse prix_ht ≤ 0 et rejette alors **tout le fichier** :
+   `preparerMaCantine` (egalim.js) déduit chaque avoir des achats de même catégorie et mêmes labels (même facture, puis même fournisseur,
+   puis plus gros montant ; description « (avoir déduit) »), signale ceux qui ne peuvent pas l'être (laissés hors du fichier) et écarte les lignes à 0 € ;
+   désignation vide = nom de la catégorie ;
    les factures exportées sont marquées « Exportée le … » (avertissement si réexport, option pour les exclure). Lignes
    historiques jamais exportées. Paramètres : carte « Fournisseurs » (ajout, renommage, suppression, cantine_id).
    **Bilan annuel → onglet « Achats EGalim »** (les deux comptes, en lecture ; « Saisir une facture » pour l'acheteur seulement) : formules de la page Bilan du classeur « Indicateurs achats
@@ -316,7 +324,7 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et 
    Cartes **Identité du fournisseur** (raison sociale, adresse, SIRET, nom de l'onglet — communes aux deux écoles) et **Destinataire de livraison**
    (l'école, commun à tous ses fournisseurs). **Tableau** = colonnes du modèle : Dénomination, Qualité (liste BIO, AOP, AOC, IGP, LABEL ROUGE,
    CONVENTIONNEL, texte libre), N° forfait, Date de livraison, Référence du bordereau, Quantité livrée (décimales), Poids (KG / L) ;
-   « Ajouter une ligne » (en bas) ou « + » d'une ligne (insère dessous ; reprend qualité, forfait, unité de la ligne au-dessus), poubelle
+   cases toujours visibles (fond + bordure ; case vide en pointillés avec texte d'aide), « Ajouter une ligne » (en bas) ou « + » d'une ligne (insère dessous ; reprend qualité, forfait, unité de la ligne au-dessus), poubelle
    (confirmation si remplie), Entrée = ligne suivante (crée une ligne à la fin), « Trier par date ». Enregistrement auto 0,8 s (état affiché
    à côté de l'export). **Sous-totaux par forfait** (et par unité, lignes sans quantité exclues) en pastilles sous le tableau.
    **Exporter Excel** → `RECAPITULATIF_FOURNISSEURS_BOURG.xlsx` / `_ELIZABERRY.xlsx` (`js/recap/export.js`) : **même format que les fichiers

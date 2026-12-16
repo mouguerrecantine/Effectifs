@@ -196,15 +196,70 @@ export function bilanAchats(lignes, repasMois) {
 }
 
 // ---------------------------------------------------------------------------
-// Export « Ma cantine » (feuille MA CANTINE du programme de saisie).
-export const ENTETES_MA_CANTINE = ["cantine_id", "description", "fournisseur", "date", "prix_ht", "famille_produits", "caracteristiques", "definition_local"];
+// Export « Ma cantine » : fichier d'import des achats par identifiant de cantine
+// (schémas officiels data/schemas/imports/achats_id.json et achats_id_old.json du dépôt betagouv/ma-cantine).
+//  - Nouveau format (en place depuis 2026, seul accepté après la campagne de télédéclaration 2027) : les anciennes
+//    « caracteristiques » sont réparties en categories_egalim / origine / est_circuit_court / est_local.
+//  - Ancien format (feuille MA CANTINE de la macro) : accepté jusqu'à la fin de la campagne 2027 (achats 2026).
+export const FORMATS_MA_CANTINE = {
+  nouveau: ["cantine_id", "description", "fournisseur", "date", "prix_ht", "famille_produits", "categories_egalim",
+    "origine", "est_circuit_court", "est_local", "definition_local", "definition_local_km"],
+  ancien: ["cantine_id", "description", "fournisseur", "date", "prix_ht", "famille_produits", "caracteristiques", "definition_local"],
+};
+export const ENTETES_MA_CANTINE = FORMATS_MA_CANTINE.nouveau;
 export const CANTINE_ID = 39838;
+/** Labels qui sont des « catégories EGalim » dans le nouveau format (FRANCE → origine, LOCAL → est_local). */
+const CATEGORIES_EGALIM = ["BIO", "LABEL_ROUGE", "AOCAOP", "IGP", "HVE", "PECHE_DURABLE", "RUP", "FERMIER"];
 
-/** Lignes de la feuille MA CANTINE (lignes reprises de l'ancien classeur exclues : pas de labels). */
-export function lignesMaCantine(lignes, cantineId = CANTINE_ID) {
-  return lignes.filter((x) => !x.hist).map((x) => [
-    cantineId, x.d, x.fournisseur, x.date, x.ht, x.c,
-    LABELS.filter((lb) => x.l.includes(lb.k)).map((lb) => lb.k).join(","),
-    x.l.includes("LOCAL") ? "DEPARTEMENT" : "",
-  ]);
+/**
+ * Prépare les lignes à envoyer à Ma cantine. Le site refuse un prix négatif ou nul (prix_ht ≥ 0, obligatoire) et
+ * rejette alors TOUT le fichier : les avoirs sont donc déduits des achats de même famille et mêmes labels
+ * (même facture d'abord, puis même fournisseur, puis les plus gros montants) ; ce qui ne peut pas être déduit est
+ * signalé et laissé hors du fichier, comme les lignes à 0 €. Les lignes reprises de l'ancien classeur (sans labels)
+ * ne sont jamais exportées.
+ * Renvoie { lignes, avoirsDeduits: n, avoirsRestants: [{ligne, reste}], nulles: n }.
+ */
+export function preparerMaCantine(lignes) {
+  const cleL = (x) => `${x.c}|${[...x.l].sort().join(",")}`;
+  const pos = [], neg = [];
+  let nulles = 0;
+  for (const x of lignes) {
+    if (x.hist) continue;
+    const ht = arrondi(x.ht);
+    if (ht > 0) pos.push({ ...x, ht, avoir: false });
+    else if (ht < 0) neg.push({ ...x, ht });
+    else nulles++;
+  }
+  const avoirsRestants = [];
+  let avoirsDeduits = 0;
+  for (const a of neg) {
+    let reste = -a.ht;
+    const cibles = pos.filter((p) => cleL(p) === cleL(a) && p.ht > 0).sort((p, q) =>
+      (q.id === a.id) - (p.id === a.id) || (q.fournisseur === a.fournisseur) - (p.fournisseur === a.fournisseur) || q.ht - p.ht);
+    for (const p of cibles) {
+      if (reste <= 0) break;
+      const pris = Math.min(p.ht, reste);
+      p.ht = arrondi(p.ht - pris); reste = arrondi(reste - pris); p.avoir = true;
+    }
+    if (reste > 0) avoirsRestants.push({ ligne: a, reste });
+    else avoirsDeduits++;
+  }
+  return { lignes: pos.filter((p) => p.ht > 0), avoirsDeduits, avoirsRestants, nulles };
+}
+
+/** Lignes du fichier Ma cantine (`lignes` = résultat de preparerMaCantine().lignes), au format choisi. */
+export function lignesMaCantine(lignes, cantineId = CANTINE_ID, format = "nouveau") {
+  return lignes.filter((x) => !x.hist).map((x) => {
+    const l = new Set(x.l);
+    const desc = ((x.d || "").trim() || categorie(x.c)?.l || "Achat") + (x.avoir ? " (avoir déduit)" : "");
+    const local = l.has("LOCAL");
+    if (format === "ancien") {
+      return [cantineId, desc, x.fournisseur, x.date, x.ht, x.c,
+        LABELS.filter((lb) => l.has(lb.k)).map((lb) => lb.k).join(","), local ? "DEPARTEMENT" : ""];
+    }
+    // Un produit « local » (dans le département) est forcément d'origine France.
+    return [cantineId, desc, x.fournisseur, x.date, x.ht, x.c,
+      CATEGORIES_EGALIM.filter((k) => l.has(k)).join(","),
+      l.has("FRANCE") || local ? "FRANCE" : "", "NON", local ? "OUI" : "NON", local ? "DEPARTEMENT" : "", ""];
+  });
 }

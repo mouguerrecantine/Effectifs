@@ -40,9 +40,13 @@
 .rc-table .rc-n { width: 100px; }
 .rc-table .rc-u { width: 86px; }
 .rc-table .rc-act { width: 66px; white-space: nowrap; text-align: right; }
-.rc-in { width: 100%; height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--text);
+/* Chaque case est visible (fond + bordure) ; une case vide est plus marquée, pour voir ce qui reste à remplir. */
+.rc-in { width: 100%; height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
   font: inherit; outline: none; transition: border-color .15s, background .15s; }
-.rc-in:hover { border-color: var(--border); }
+.rc-in:hover { border-color: color-mix(in srgb, var(--ec) 45%, var(--border)); }
+.rc-in:placeholder-shown, select.rc-in.vide, .rc-in[type="date"].vide { border-style: dashed; border-color: color-mix(in srgb, var(--ec) 40%, var(--border));
+  background: color-mix(in srgb, var(--ec) 6%, var(--surface-2)); }
+.rc-in::placeholder { color: var(--faint); font-style: italic; font-size: 12.5px; }
 .rc-in:focus { border-color: var(--primary); background: var(--surface); box-shadow: 0 0 0 3px var(--primary-soft); }
 .rc-table .rc-f .rc-in, .rc-table .rc-n .rc-in { text-align: right; font-variant-numeric: tabular-nums; }
 .rc-table .rc-q .rc-in { text-transform: uppercase; }
