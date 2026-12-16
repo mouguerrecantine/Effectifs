@@ -1,7 +1,8 @@
 // Éléments partagés par les pages.
 import { h, icon, countUp, cssVar, fmt, toast } from "../ui.js";
 import { MOIS_COURT } from "../metier.js";
-import { variation } from "../calcul.js";
+import { variation, libelleN1, lignesComparaison } from "../calcul.js";
+import { short } from "../dates.js";
 
 /** Carte indicateur animée. */
 export function kpi({ label, value, dec = 0, ico, color = "--primary", foot }) {
@@ -78,4 +79,22 @@ export function blocRegles(uid) {
       } }, "Afficher les règles")),
     zone,
     h("p", { class: "note" }, "Dans Firebase : Firestore Database > onglet Règles > tout remplacer par ces règles > Publier."));
+}
+
+/** Carte « Comparaison avec l'année précédente, à date ». */
+export function carteComparaison(year, t, comp) {
+  const lib = libelleN1(year, comp);
+  return h("div", { class: "card comp-card" },
+    h("div", { class: "card-head" },
+      h("h2", {}, `Comparaison avec ${year - 1} — à date`),
+      h("span", { class: "hint" }, `Du 1er janvier au ${short(comp.arret)} pour les deux années (dernier jour saisi en ${year})`)),
+    h("div", { class: "table-wrap" }, h("table", { class: "comp-table" },
+      h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, String(year)), h("th", {}, lib), h("th", {}, "Écart"), h("th", {}, "Évolution"))),
+      h("tbody", {}, lignesComparaison(t, comp.totaux).map(([l, a, p, fort, dec = 0]) => {
+        const ecart = a - p;
+        return h("tr", { class: fort ? "fort" : "" },
+          h("td", {}, l), h("td", {}, fmt(a, dec)), h("td", {}, fmt(p, dec)),
+          h("td", {}, `${ecart > 0 ? "+" : ""}${fmt(ecart, dec)}`),
+          h("td", {}, delta(a, p)?.[0] || "–"));
+      })))));
 }

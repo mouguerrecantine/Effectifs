@@ -3,7 +3,7 @@ import { h, fmt, cssVar } from "../ui.js";
 import { MOIS_COURT, REPAS } from "../metier.js";
 import { bilan, comparaison, libelleN1, variation, repasScolaire, repasMercredi, repasVacances } from "../calcul.js";
 import { long, short } from "../dates.js";
-import { kpi, vide } from "./commun.js";
+import { kpi, vide, carteComparaison } from "./commun.js";
 
 export async function render(page, { year, data, store, setSubtitle }) {
   const prev = await store.loadYear(year - 1).catch(() => null);
@@ -69,6 +69,8 @@ export async function render(page, { year, data, store, setSubtitle }) {
         h("div", { class: "list" }, repart.map((r) => h("div", { class: "list-item" },
           h("span", { class: "tag" }, h("span", { class: "sw", style: { background: `var(${r.c})` } }), r.l),
           h("b", {}, `${fmt(r.n)} · ${fmt(t.repasTotal ? (r.n / t.repasTotal) * 100 : 0, 1)} %`))))))));
+
+  if (comp) page.append(h("div", { class: "stagger" }, carteComparaison(year, t, comp)));
 
   page.append(h("div", { class: "card stagger" },
     h("div", { class: "card-head" }, h("h2", {}, "Dernières saisies"), h("a", { href: "#/bilan", class: "hint" }, "Voir le bilan complet →")),

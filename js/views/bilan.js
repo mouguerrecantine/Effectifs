@@ -72,24 +72,6 @@ async function exportExcel(year, tabs, b, comp, achats) {
   X.writeFile(wb, `Bilan_effectifs_${year}.xlsx`);
 }
 
-/** Carte « Comparaison avec l'année précédente, à date ». */
-function carteComparaison(year, t, comp) {
-  const lib = libelleN1(year, comp);
-  return h("div", { class: "card comp-card" },
-    h("div", { class: "card-head" },
-      h("h2", {}, `Comparaison avec ${year - 1} — à date`),
-      h("span", { class: "hint" }, `Du 1er janvier au ${short(comp.arret)} pour les deux années (dernier jour saisi en ${year})`)),
-    h("div", { class: "table-wrap" }, h("table", { class: "comp-table" },
-      h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, String(year)), h("th", {}, lib), h("th", {}, "Écart"), h("th", {}, "Évolution"))),
-      h("tbody", {}, lignesComparaison(t, comp.totaux).map(([l, a, p, fort, dec = 0]) => {
-        const ecart = a - p;
-        return h("tr", { class: fort ? "fort" : "" },
-          h("td", {}, l), h("td", {}, fmt(a, dec)), h("td", {}, fmt(p, dec)),
-          h("td", {}, `${ecart > 0 ? "+" : ""}${fmt(ecart, dec)}`),
-          h("td", {}, delta(a, p)?.[0] || "–"));
-      })))));
-}
-
 export async function render(page, { year, data, store, setSubtitle, acheteur }) {
   const [prec, factures] = await Promise.all([store.loadYear(year - 1).catch(() => null),
     acheteur ? store.chargerAchats(year).catch((e) => { console.error(e); return e?.code === "permission-denied" ? "refus" : null; }) : null]);
@@ -173,7 +155,6 @@ export async function render(page, { year, data, store, setSubtitle, acheteur })
     h("div", { class: "toolbar no-print" }, h("div", { class: "chips" }, onglets.map((o) => chips[o.k])),
       h("div", { style: { display: "flex", gap: "8px" } }, btnXls,
         btnPdf)),
-    comp ? carteComparaison(year, t, comp) : null,
     ...onglets.map((o) => els[o.k]));
   choisir(actif);
   return null;

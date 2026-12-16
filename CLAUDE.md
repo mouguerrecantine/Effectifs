@@ -121,7 +121,7 @@ Volume ≈ 450 docs/an → largement dans le quota gratuit.
 - **Comparaison avec N-1 toujours « à date »** (`comparaison()` dans `calcul.js`) : l'année précédente est coupée au
   **dernier jour saisi** de l'année affichée (ex. saisi jusqu'au 4 déc. 2026 → 2025 du 1/1 au 4 déc.), libellé
   « 2025 au 4 déc. » (`libelleN1`). Vaut pour les chiffres ET la courbe N-1 (nulle après le mois d'arrêt), partout :
-  tableau de bord, bilan annuel (carte « Comparaison avec N-1 — à date » + évolutions dans les bandeaux), PDF, Excel.
+  tableau de bord (indicateurs + carte « Comparaison avec N-1 — à date »), bilan annuel (évolutions dans les bandeaux), PDF, Excel.
 
 ## 6. Interface
 
@@ -133,12 +133,13 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et 
 
 1. **Connexion** — e-mail, mot de passe (afficher/masquer), « mot de passe oublié » (e-mail Firebase), fond animé.
 2. **Tableau de bord** — 4 indicateurs animés (repas, goûters, jours travaillés, moyenne/jour) avec variation vs N-1,
-   graphique empilé repas/mois (écoles, mercredis, vacances) + courbe N-1, repas par école, répartition, dernières saisies.
+   graphique empilé repas/mois (écoles, mercredis, vacances) + courbe N-1, repas par école, répartition,
+   carte **« Comparaison avec N-1 — à date »** (`carteComparaison` de `views/commun.js` ; déplacée du Bilan annuel à la demande de
+   l'utilisateur), dernières saisies.
 3. **Repas & goûters** — pastilles de mois, grille lun/mar/jeu/ven (fériés et vacances grisés), totaux live, indicateurs du mois.
 4. **Mercredis** — idem, uniquement les mercredis.
 5. **Vacances** — pastilles de période ; 1re fois : saisir début/fin → la grille des jours ouvrés se crée ; « Modifier les dates ».
-6. **Bilan annuel** — carte « Comparaison avec N-1 — à date » (Indicateur | année | N-1 au JJ mois | Écart | Évolution),
-   puis onglets Repas / Goûters / Mercredis / Vacances (tableaux mois par mois ou par période + totaux).
+6. **Bilan annuel** — onglets Repas / Goûters / Mercredis / Vacances (tableaux mois par mois ou par période + totaux).
    Bandeaux (choix utilisateur) : Repas = Repas écoles + Total toutes activités (plus de « Repas mercredis » ni
    « Total période scolaire ») ; Mercredis et Vacances = jours, total repas, moyenne (**plus de goûters**, ni carte
    ni colonne — les goûters des mercredis/vacances restent dans l'onglet Goûters). Même chose dans le PDF.
