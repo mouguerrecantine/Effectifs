@@ -1,7 +1,7 @@
 // Carte « Achats EGalim » du tableau de bord (compte acheteur) : deux anneaux concentriques
 // (durables EGalim à l'extérieur, bio à l'intérieur) avec un repère à l'objectif, et au centre
 // le coût moyen des denrées par repas. Lecture d'un coup d'œil.
-import { h, icon, eur, pct } from "../ui.js";
+import { h, icon, eur, pct, fmt } from "../ui.js";
 import { short } from "../dates.js";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -70,7 +70,7 @@ function etat(v, obj) {
  * Carte du tableau de bord.
  * @param {object|null|"refus"} res  résultat de calculerBilanAchats (null = aucune facture, "refus" = règles non publiées)
  */
-export function carteEgalim(res, year) {
+export function carteEgalim(res, year, { acheteur = true } = {}) {
   const tete = (hint) => h("div", { class: "card-head" },
     h("h2", {}, "Achats EGalim"), hint ? h("span", { class: "hint" }, hint) : null);
   if (!res || res === "refus") {
@@ -79,7 +79,8 @@ export function carteEgalim(res, year) {
         h("p", {}, res === "refus"
           ? "Les achats ne sont pas encore autorisés : recollez les règles de sécurité dans Firebase (Paramètres)."
           : `Aucune facture saisie en ${year}. Le bio, les produits durables et le coût par repas s'afficheront ici.`),
-        res === "refus" ? h("a", { class: "btn", href: "#/parametres" }, "Paramètres") : h("a", { class: "btn primary", href: "#/achats-saisie" }, "Saisir une facture")));
+        res === "refus" ? h("a", { class: "btn", href: "#/parametres" }, "Paramètres")
+          : acheteur ? h("a", { class: "btn primary", href: "#/achats-saisie" }, "Saisir une facture") : null));
   }
   const t = res.total;
   const parts = ANNEAUX.map((a, i) => anneau(a, i, t[a.k]));
@@ -104,7 +105,8 @@ export function carteEgalim(res, year) {
     tete(`${year} · au ${short(res.arret)}`),
     h("div", { class: "eg-anneau" }, dessin, centre),
     legende,
-    h("a", { class: "eg-lien", href: "#/bilan?onglet=achats" }, `${eur(t.total)} d'achats HT · détail dans le bilan →`));
+    acheteur ? h("a", { class: "eg-lien", href: "#/bilan?onglet=achats" }, `${eur(t.total)} d'achats HT · détail dans le bilan →`)
+      : h("span", { class: "eg-lien" }, `${eur(t.total)} d'achats HT · ${fmt(t.repas)} repas et goûters`));
 
   // Animation une fois la carte affichée.
   const go = () => { parts.forEach((p) => p.lancer()); compterEuros(montant, t.coutRepas); };

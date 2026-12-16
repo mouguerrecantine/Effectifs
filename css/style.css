@@ -147,7 +147,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -.02em; }
 .shell { position: relative; display: grid; grid-template-columns: var(--sidebar) 1fr; min-height: 100vh; transition: grid-template-columns .45s var(--ease); }
 
 /* Panneau de gauche rétractable : replié, il laisse dépasser une fine bande + un bouton flèche. */
-.sidebar { overflow: hidden; transition: padding .45s var(--ease), background .3s; }
+.sidebar { overflow-x: hidden; overflow-y: auto; scrollbar-width: none; transition: padding .45s var(--ease), background .3s; }
 .sidebar > * { min-width: calc(var(--sidebar) - 28px); transition: opacity .25s ease, transform .45s var(--ease); }
 body.sb-ferme .shell { grid-template-columns: 16px 1fr; }
 body.sb-ferme .sidebar { padding-left: 0; padding-right: 0; cursor: pointer; background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 22%, var(--surface)), var(--surface) 40%, color-mix(in srgb, var(--c-mercredis) 18%, var(--surface))); }
@@ -168,7 +168,7 @@ body.sb-ferme .sb-toggle svg { transform: rotate(180deg); }
   position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 6px;
   padding: 20px 14px; background: var(--surface); border-right: 1px solid var(--border);
 }
-.sidebar .brand { padding: 4px 8px 18px; }
+.sidebar .brand { padding: 4px 8px 22px; }
 .nav-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); padding: 14px 10px 6px; }
 .nav a {
   position: relative; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: var(--radius-sm);
@@ -184,8 +184,23 @@ body.sb-ferme .sb-toggle svg { transform: rotate(180deg); }
 @keyframes grow-y { from { transform: scaleY(0); } }
 .nav .dot { width: 8px; height: 8px; border-radius: 50%; margin-left: auto; }
 .sidebar .spacer { flex: 1; }
-.account { border-top: 1px solid var(--border); padding-top: 12px; display: grid; gap: 4px; }
-.account .email { font-size: 12px; color: var(--muted); padding: 0 10px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account { display: grid; gap: 2px; }
+.account .email { text-transform: none; letter-spacing: 0; font-weight: 600; max-width: calc(100% - 16px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Blocs du menu : bulle à fine bordure (teinte du groupe), nom posé sur la ligne */
+.nav { display: flex; flex-direction: column; gap: 14px; }
+.nav-bloc {
+  position: relative; display: grid; gap: 2px; padding: 12px 6px 6px; border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--bloc, var(--border)) 30%, var(--border));
+  background: color-mix(in srgb, var(--bloc, var(--border)) 3%, transparent);
+  transition: border-color .2s, background .2s;
+}
+.nav-bloc:hover { border-color: color-mix(in srgb, var(--bloc, var(--border)) 55%, var(--border)); }
+.nav-bloc > .nav-title {
+  position: absolute; top: 0; left: 12px; transform: translateY(-50%); padding: 0 6px; line-height: 1.2;
+  background: var(--surface); color: color-mix(in srgb, var(--bloc, var(--faint)) 65%, var(--muted)); font-size: 10.5px;
+}
+.nav-bloc a { padding: 8px 10px; }
+.nav-bloc a.active::before { left: -7px; }
 
 .main { min-width: 0; padding: 24px 32px 48px; }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
@@ -453,7 +468,8 @@ table.grid-table { width: 100%; border-collapse: separate; border-spacing: 0; fo
   .sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 10px 16px; }
   .sidebar .brand { padding: 0 12px 0 0; }
   .nav-title, .sidebar .spacer, .account .email { display: none; }
-  .nav { display: flex; flex-wrap: wrap; gap: 2px; }
+  .nav-bloc { display: contents; }
+  .nav { display: flex; flex-direction: row; flex-wrap: wrap; gap: 2px; }
   .nav a.active::before { display: none; }
   .account { border: 0; padding: 0; }
   .main { padding: 16px; }

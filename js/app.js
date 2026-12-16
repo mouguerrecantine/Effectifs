@@ -88,16 +88,19 @@ function renderShell(user) {
     yearLabel,
     h("button", { title: "Année suivante", "aria-label": "Année suivante", onclick: () => setYear(state.year + 1), html: icon("right").innerHTML }));
   const content = h("div", {});
+  // Un bloc du menu = une bulle à fine bordure, le nom du groupe posé sur la ligne.
+  const bloc = (titre, couleur, ...liens) => h("div", { class: "nav-bloc", style: { "--bloc": `var(${couleur})` } },
+    h("div", { class: "nav-title" }, titre), ...liens);
   const sidebar = h("aside", { class: "sidebar" },
     brand(),
     h("nav", { class: "nav" },
-      h("div", { class: "nav-title" }, "Vue d'ensemble"), nav("tableau-de-bord"), nav("bilan"),
-      h("div", { class: "nav-title" }, "Saisie"), nav("repas"), nav("mercredis"), nav("vacances"),
-      h("div", { class: "nav-title" }, "Cuisine"), nav("menus"), nav("menus-vacances"),
-      acheteur() ? [h("div", { class: "nav-title" }, "Achats"), nav("achats-saisie"), nav("achats"), nav("ma-cantine")] : null),
+      bloc("Vue d'ensemble", "--c-mercredis", nav("tableau-de-bord"), nav("bilan")),
+      bloc("Saisie", "--c-scolaire", nav("repas"), nav("mercredis"), nav("vacances")),
+      bloc("Cuisine", "--c-gouters", nav("menus"), nav("menus-vacances")),
+      acheteur() ? bloc("Achats", "--c-achats", nav("achats-saisie"), nav("achats"), nav("ma-cantine")) : null),
     h("div", { class: "spacer" }),
-    h("div", { class: "account nav" },
-      h("div", { class: "email", title: user.email }, user.email),
+    h("div", { class: "account nav nav-bloc", style: { "--bloc": "var(--faint)" } },
+      h("div", { class: "nav-title email", title: user.email }, user.email),
       nav("parametres"),
       h("a", { href: "#", onclick: async (e) => { e.preventDefault(); if (await leave()) auth.logout(); } },
         h("span", { html: icon("logout").innerHTML, style: { display: "inline-flex" } }), "Déconnexion")));

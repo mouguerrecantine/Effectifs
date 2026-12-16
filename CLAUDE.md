@@ -12,7 +12,7 @@ Nom affiché du site : **« Outils cuisine »** (menus, titre d'onglet, connexio
 |---|---|
 | Hébergement | GitHub Pages, dépôt **public** `mouguerrecantine/Effectifs`, branche `main`, racine `/` |
 | Données / connexion | Firebase (Spark gratuit) : Firestore + Authentication e-mail/mot de passe |
-| Achats EGalim | Outils **réservés au compte acheteur** (`UID_ACHETEUR` = `U6kvmRU7vlNwCJV3xCN8eq5rRDu2` dans `js/metier.js`, `isAcheteur()` des règles) : menu « Achats », onglet du bilan, fournisseurs. Identifié par UID (jamais l'e-mail dans le dépôt public) |
+| Achats EGalim | Outils **réservés au compte acheteur** (`UID_ACHETEUR` = `U6kvmRU7vlNwCJV3xCN8eq5rRDu2` dans `js/metier.js`, `isAcheteur()` des règles) : menu « Achats », onglet du bilan, fournisseurs, écriture/suppression des achats. L'autre compte peut **lire** `achats` (carte « Achats EGalim » du tableau de bord, sans bouton de saisie ni lien vers le bilan) ; `store.js` (`estAcheteur`) n'écrit jamais d'achats/fournisseurs depuis l'autre compte (import, restauration). Identifié par UID (jamais l'e-mail dans le dépôt public) |
 | Utilisateurs | **Deux comptes autorisés** (UID `U6kvmRU7vlNwCJV3xCN8eq5rRDu2` et `MoEwhR3kINX6N1ZTkMFUGWtNVXb2`, liste dans `isOwner()` de `firestore.rules`), créés à la main dans la console Firebase. Pas d'inscription depuis le site |
 | Bilans | Par **année civile** (2025, 2026, 2027…) — plus d'années scolaires « 2025-2026 » |
 | Colonne « Adultes » (repas écoles) | **Retirée** de l'interface (jamais utilisée). Champ `repasAdultes` encore écrit à 0 par `store.js` car exigé par les règles publiées. Les seuls « adultes » restants : pique-nique adultes (vacances) |
@@ -125,7 +125,9 @@ Volume ≈ 450 docs/an → largement dans le quota gratuit.
 
 ## 6. Interface
 
-Barre latérale (Tableau de bord, Bilan annuel | Saisie : Repas & goûters, Mercredis, Vacances | Cuisine : Menus, Menus vacances | Paramètres, Déconnexion)
+Barre latérale (Vue d'ensemble : Tableau de bord, Bilan annuel | Saisie : Repas & goûters, Mercredis, Vacances | Cuisine : Menus, Menus vacances | Achats (acheteur) | Paramètres, Déconnexion)
+**Chaque bloc dans une bulle à fine bordure** (`bloc()` de `app.js`, `.nav-bloc`) teintée de sa couleur (`--bloc`), nom du groupe posé sur la ligne ;
+le bloc du compte (e-mail en titre) aussi ; panneau défilable si l'écran est trop bas ; sur mobile les bulles disparaissent (`display: contents`).
 **Rétractable** : bouton flèche rond (bord du panneau, à mi-hauteur) — clic ou glisser à gauche/droite ; replié, une bande
 de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et « Menus vacances », puis revient au choix de l'utilisateur ailleurs
 (`eff.sidebar.ferme`, classe `body.sb-ferme`). Les Menus se redessinent via ResizeObserver.
@@ -138,7 +140,8 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et 
    0–100 % (extérieur durables EGalim ambre→orange, intérieur bio vert→cyan) avec un trait blanc au niveau de l'objectif (50 % / 20 %),
    au centre le **coût moyen des denrées par repas** HT (+ TTC), deux tuiles (valeur, objectif, « ✓ objectif atteint » ou
    « encore x pts »), lien vers `#/bilan?onglet=achats` (le bilan lit `?onglet=`) ; mêmes chiffres que l'onglet du bilan (`calculerBilanAchats`) ;
-   sans facture = message + « Saisir une facture ». **Autre compte** = repas par école + répartition (inchangé).
+   sans facture = message (+ « Saisir une facture » pour l'acheteur). **Les deux comptes** voient la carte ; l'autre compte n'a ni bouton de saisie
+   ni lien vers le bilan (pied = total des achats + nombre de repas).
    Puis carte **« Comparaison avec N-1 — à date »** (`carteComparaison` de `views/commun.js` ; déplacée du Bilan annuel à la demande de
    l'utilisateur), dernières saisies.
 3. **Repas & goûters** — pastilles de mois, grille lun/mar/jeu/ven (fériés et vacances grisés), totaux live, indicateurs du mois.

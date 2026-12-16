@@ -4,11 +4,14 @@
 //   vacances/{date}   accueil des vacances (+ champ "periode")
 //   periodes/{annee-periode}  dates de début/fin d'une période de vacances
 // Un jour sans aucune valeur est supprimé → "jour travaillé" = jour qui a au moins une valeur.
-import { db } from "./firebase.js";
+import { db, auth } from "./firebase.js";
 import {
   collection, doc, getDoc, getDocs, query, where, setDoc, deleteDoc, writeBatch, serverTimestamp, Bytes,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { KEYS } from "./metier.js";
+import { KEYS, UID_ACHETEUR } from "./metier.js";
+
+// Seul le compte acheteur écrit les achats (les deux comptes peuvent les lire).
+const estAcheteur = () => auth.currentUser?.uid === UID_ACHETEUR;
 
 // Colonne « Adultes » retirée de l'interface : le champ reste écrit à 0 car les règles Firestore
 // publiées l'exigent (inutile de les republier).
@@ -76,7 +79,7 @@ export async function importAll(json, onProgress = () => {}) {
       if (/^20\d\d-[01]\d$/.test(m.mois || "")) ops.push([doc(db, col, m.mois), docMenu(m)]);
     }
   }
-  for (const f of json.achats || []) {
+  for (const f of estAcheteur() ? json.achats || [] : []) {
     if (/^20\d\d-[01]\d-[0-3]\d_[A-Za-z0-9]{4,32}$/.test(f.id || "") && f.id.startsWith(f.date)) ops.push([doc(db, "achats", f.id), docAchat(f)]);
   }
   for (let i = 0; i < ops.length; i += 400) {
@@ -85,7 +88,7 @@ export async function importAll(json, onProgress = () => {}) {
     await batch.commit();
     onProgress(Math.min(ops.length, i + 400) / ops.length);
   }
-  if (Array.isArray(json.fournisseurs) && json.fournisseurs.length) { // liste des fournisseurs (fichier de reprise des achats)
+  if (estAcheteur() && Array.isArray(json.fournisseurs) && json.fournisseurs.length) { // liste des fournisseurs (fichier de reprise des achats)
     const cfg = (await chargerConfigAchats()) || {};
     const noms = new Map((cfg.fournisseurs || []).map((f) => [f.toUpperCase(), f]));
     for (const f of json.fournisseurs) { const n = String(f).trim().replace(/\s+/g, " "); if (n && !noms.has(n.toUpperCase())) noms.set(n.toUpperCase(), n); }
@@ -157,7 +160,7 @@ export async function restaurerTout(json, onProgress = () => {}) {
     ...actuel.periodes.filter((p) => !garder.periodes.has(`${p.annee}-${p.periode}`)).map((p) => doc(db, "periodes", `${p.annee}-${p.periode}`)),
     ...["menus", "menusVacances"].flatMap((col) => (json[col] && actuel[col]
       ? actuel[col].filter((m) => !json[col].some((x) => x.mois === m.mois)).map((m) => doc(db, col, m.mois)) : [])),
-    ...(json.achats && actuel.achats ? actuel.achats.filter((f) => !json.achats.some((x) => x.id === f.id)).map((f) => doc(db, "achats", f.id)) : []),
+    ...(estAcheteur() && json.achats && actuel.achats ? actuel.achats.filter((f) => !json.achats.some((x) => x.id === f.id)).map((f) => doc(db, "achats", f.id)) : []),
   ];
   const n = await importAll(json, (p) => onProgress(p * 0.8));
   for (let i = 0; i < aSupprimer.length; i += 400) {

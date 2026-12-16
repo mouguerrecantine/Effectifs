@@ -1,6 +1,6 @@
 // Tableau de bord de l'année : indicateurs, comparaison avec l'année précédente, graphique mensuel.
 import { h, fmt, cssVar } from "../ui.js";
-import { MOIS_COURT, REPAS } from "../metier.js";
+import { MOIS_COURT } from "../metier.js";
 import { bilan, comparaison, libelleN1, variation, repasScolaire, repasMercredi, repasVacances } from "../calcul.js";
 import { long, short } from "../dates.js";
 import { kpi, vide, carteComparaison } from "./commun.js";
@@ -9,7 +9,7 @@ import { carteEgalim } from "../achats/carte-egalim.js";
 
 export async function render(page, { year, data, store, setSubtitle, acheteur }) {
   const [prev, factures] = await Promise.all([store.loadYear(year - 1).catch(() => null),
-    acheteur ? store.chargerAchats(year).catch((e) => { console.error(e); return e?.code === "permission-denied" ? "refus" : null; }) : null]);
+    store.chargerAchats(year).catch((e) => { console.error(e); return e?.code === "permission-denied" ? "refus" : null; })]);
   const b = bilan(data);
   const t = b.totaux;
   // Comparaison « à date » : l'année précédente jusqu'au même jour que le dernier jour saisi.
@@ -48,13 +48,6 @@ export async function render(page, { year, data, store, setSubtitle, acheteur })
 
   // Graphique
   const canvas = h("canvas", { "aria-label": "Repas par mois" });
-  const ecoles = REPAS.map((c) => ({ ...c, n: t.scolaire[c.k] }));
-  const maxEcole = Math.max(1, ...ecoles.map((e) => e.n));
-  const bars = h("div", { class: "bars" }, ecoles.map((e) => {
-    const fill = h("div", { class: "bar-fill", style: { background: "var(--c-scolaire)" } });
-    requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = `${(e.n / maxEcole) * 100}%`; }));
-    return h("div", { class: "bar-row" }, h("div", { class: "top" }, h("b", {}, e.l), h("span", {}, fmt(e.n))), h("div", { class: "bar-track" }, fill));
-  }));
   const repart = [
     { l: "Écoles", n: t.repasScolaire, c: "--c-scolaire" }, { l: "Mercredis", n: t.repasMercredis, c: "--c-mercredis" },
     { l: "Vacances", n: t.repasVacances, c: "--c-vacances" },
@@ -66,13 +59,7 @@ export async function render(page, { year, data, store, setSubtitle, acheteur })
         h("div", { class: "chips" }, repart.map((r) => h("span", { class: "tag" }, h("span", { class: "sw", style: { background: `var(${r.c})` } }), r.l)),
           comp ? h("span", { class: "tag" }, h("span", { class: "sw", style: { background: "var(--faint)" } }), libN1) : null)),
       h("div", { class: "chart-box" }, canvas)),
-    acheteur ? carteEgalim(Array.isArray(factures) ? calculerBilanAchats(factures, data) : factures, year)
-      : h("div", { class: "grid" },
-        h("div", { class: "card" }, h("div", { class: "card-head" }, h("h2", {}, "Repas par école"), h("span", { class: "hint" }, "année " + year)), bars),
-        h("div", { class: "card" }, h("div", { class: "card-head" }, h("h2", {}, "Répartition")),
-          h("div", { class: "list" }, repart.map((r) => h("div", { class: "list-item" },
-            h("span", { class: "tag" }, h("span", { class: "sw", style: { background: `var(${r.c})` } }), r.l),
-            h("b", {}, `${fmt(r.n)} · ${fmt(t.repasTotal ? (r.n / t.repasTotal) * 100 : 0, 1)} %`))))))));
+    carteEgalim(Array.isArray(factures) ? calculerBilanAchats(factures, data) : factures, year, { acheteur })));
 
   if (comp) page.append(h("div", { class: "stagger" }, carteComparaison(year, t, comp)));
 

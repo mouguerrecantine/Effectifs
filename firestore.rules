@@ -11,7 +11,8 @@ service cloud.firestore {
       return request.auth != null
         && request.auth.uid in ['U6kvmRU7vlNwCJV3xCN8eq5rRDu2', 'MoEwhR3kINX6N1ZTkMFUGWtNVXb2'];
     }
-    // Compte acheteur : seul à voir et utiliser le suivi des achats EGalim (saisie facture, Ma cantine).
+    // Compte acheteur : seul à saisir, modifier et supprimer les achats EGalim (saisie facture, Ma cantine).
+    // Les deux comptes peuvent les lire (graphique « Achats EGalim » du tableau de bord).
     function isAcheteur() {
       return request.auth != null && request.auth.uid == 'U6kvmRU7vlNwCJV3xCN8eq5rRDu2';
     }
@@ -159,7 +160,8 @@ service cloud.firestore {
 
     // Suivi des achats EGalim : une facture par document (date + fournisseur + lignes).
     match /achats/{id} {
-      allow read, delete: if isAcheteur();
+      allow read: if isOwner();
+      allow delete: if isAcheteur();
       allow create, update: if isAcheteur()
         && id.matches('^20[0-9]{2}-[01][0-9]-[0-3][0-9]_[A-Za-z0-9]{4,32}$')
         && request.resource.data.keys().hasOnly(['date', 'fournisseur', 'lignes', 'hist', 'exporte', 'maj'])

@@ -22,6 +22,10 @@ export function render(page, { store, auth, setSubtitle, acheteur }) {
     let json, info;
     try { json = JSON.parse(await file.text()); info = valider(json); }
     catch (e) { toast(e.message || "Fichier illisible", "error"); return; }
+    if (!acheteur && (info.n.achats || info.n.fournisseurs)) { // achats et fournisseurs : écrits par le compte acheteur seulement
+      if (!(info.n.scolaire + info.n.mercredis + info.n.vacances + info.n.periodes)) { toast("Ce fichier d'achats s'importe depuis le compte acheteur.", "error"); return; }
+      info.n.achats = 0; info.n.fournisseurs = 0;
+    }
     const bar = h("div", {});
     const btn = h("button", { class: "btn primary", onclick: async () => {
       if (!(await confirmer("Importer ces données ?", jours ? "Les jours déjà présents à ces dates seront remplacés par ceux du fichier. Les autres jours ne sont pas modifiés." : "Les données du fichier sont ajoutées ; rien d'autre n'est modifié.", { ok: "Importer" }))) return;
