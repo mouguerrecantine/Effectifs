@@ -10,6 +10,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { KEYS, UID_ACHETEUR } from "./metier.js";
 import { valeursQte, ligneVide, idQte } from "./agrimer/quantites.js";
+import { normaliserArticles, MAX_ARTICLES } from "./achats/articles.js";
 import { normaliserConfig as configRecap, ligneRecap, idLignes, MAX_LIGNES } from "./recap/modele.js";
 
 // Seul le compte acheteur écrit les achats (les deux comptes peuvent les lire).
@@ -330,6 +331,15 @@ export async function chargerConfigAchats() {
 }
 export async function enregistrerConfigAchats(cfg) {
   await setDoc(doc(db, "achatsConfig", "params"), { fournisseurs: cfg.fournisseurs, cantineId: cfg.cantineId, maj: serverTimestamp() });
+}
+//   achatsArticles/params          articles déjà achetés (saisie intelligente de la désignation), voir js/achats/articles.js
+/** Liste des articles, ou null si elle n'a encore jamais été enregistrée. */
+export async function chargerArticlesAchats() {
+  const snap = await getDoc(doc(db, "achatsArticles", "params"));
+  return snap.exists() ? normaliserArticles(snap.data().articles) : null;
+}
+export async function enregistrerArticlesAchats(articles) {
+  await setDoc(doc(db, "achatsArticles", "params"), { articles: normaliserArticles(articles).slice(0, MAX_ARTICLES), maj: serverTimestamp() });
 }
 
 // ---------------------------------------------------------------------------

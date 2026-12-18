@@ -1,13 +1,18 @@
 // Saisie d'une facture (remplace la feuille CALCUL du « PROGRAMME SAISI DES ACHATS EGALIM »).
 // En-tête : date + fournisseur. Puis un tableau par catégorie : désignation, coût total HT, labels (bulle ▾).
 // « Enregistrer et envoyer » = une facture dans achats/{date_id}. Brouillon gardé dans ce navigateur.
+// Désignation = saisie intelligente : suggestions des articles déjà achetés (achatsArticles, js/achats/articles.js) ;
+// choisir un article reprend ses labels (et la catégorie si le tableau n'en a pas) ; petite poubelle = retirer l'article de la liste.
 import { h, icon, toast, confirmer, demander, pref, eur } from "../ui.js";
 import { today, long } from "../dates.js";
 import { CATEGORIES, LABELS, categorie, typeEgalim, arrondi } from "../achats/egalim.js";
 import { chargerConfig, ajouterFournisseur, pastillesLabels } from "./achats-commun.js";
+import { ajouterAchats, depuisFactures, retirerArticle, suggestionsArticles, trouverArticle } from "../achats/articles.js";
 
 const ico = (n) => h("span", { html: icon(n).innerHTML, style: { display: "inline-flex" } });
 const NOUVEAU = "__nouveau__";
+const POUBELLE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>';
+const prixCourt = (p) => (p == null ? "" : `${p.toFixed(2).replace(".", ",")} €`);
 const BROUILLON = "achats.brouillon";
 
 /** « 1 234,50 € » / « 12.5 » / « -3 » → nombre (ou null si vide / illisible). */
@@ -61,6 +66,27 @@ export async function render(page, { store, setSubtitle }) {
     garder();
   });
   remplirFourn();
+
+  // ---------- Articles déjà achetés (suggestions de la désignation) ----------
+  let articles = [];
+  (async () => {
+    try {
+      const a = await store.chargerArticlesAchats();
+      if (a) { articles = a; return; }
+    } catch (e) { console.warn("Articles : lecture refusée (règles à recoller ?)", e); }
+    try { // 1re fois (ou règles pas encore recollées) : liste construite depuis les factures déjà saisies
+      articles = depuisFactures(await store.chargerAchatsPeriode("2000-01-01", "2099-12-31"));
+      if (articles.length) await store.enregistrerArticlesAchats(articles).catch(() => {});
+    } catch (e) { console.warn(e); }
+  })();
+  const sauverArticles = () => store.enregistrerArticlesAchats(articles)
+    .catch((e) => {
+      console.error(e);
+      toast(e?.code === "permission-denied" ? "Liste des articles non enregistrée : recollez les règles de sécurité (Paramètres)." : "Liste des articles non enregistrée (connexion ?)", "error");
+    });
+  let sugg = null;
+  const fermerSugg = () => { sugg?.remove(); sugg = null; };
+  window.addEventListener("scroll", fermerSugg, true);
 
   const totalFacture = h("div", { class: "ach-total-val" });
   const nbLignes = h("div", { class: "ach-note" });
@@ -119,7 +145,7 @@ export async function render(page, { store, setSubtitle }) {
     };
     const ligne = (x) => {
       const id = `l${++compteur}`;
-      const des = h("input", { class: "input ach-des", value: x.d, placeholder: "Désignation", autocomplete: "off" });
+      const des = h("input", { class: "input ach-des", value: x.d, placeholder: "Désignation", autocomplete: "off", spellcheck: "false" });
       const mt = h("input", { class: "input ach-ht", value: x.ht, placeholder: "0,00", inputmode: "decimal", autocomplete: "off" });
       const pastilles = h("span", { class: "ach-lbs" });
       const type = h("span", { class: "ach-type" });
@@ -128,6 +154,54 @@ export async function render(page, { store, setSubtitle }) {
         type.textContent = x.d || x.ht !== "" ? typeEgalim(x.l) : "";
         type.classList.toggle("conv", typeEgalim(x.l) === "conventionnel");
       };
+      // --- suggestions ---
+      let choix = [], actif = -1;
+      const prixPrecedent = (a) => { mt.placeholder = a?.p != null ? `${a.p.toFixed(2).replace(".", ",")} (dernier)` : "0,00"; };
+      const appliquer = (a) => {
+        x.d = des.value = a.d;
+        x.l = [...a.l];
+        if (!bloc.c && a.c) { bloc.c = selCat.value = a.c; selCat.classList.remove("erreur"); teinte(); }
+        prixPrecedent(a);
+        fermerSugg(); des.classList.remove("erreur");
+        majLigne(); auBesoinNouvelle(); garder();
+        mt.focus(); mt.select();
+      };
+      const surligner = () => sugg?.querySelectorAll(".ach-sugg").forEach((b, n) => b.classList.toggle("actif", n === actif));
+      const majSugg = () => {
+        fermerSugg();
+        choix = suggestionsArticles(articles, des.value, bloc.c);
+        actif = -1;
+        if (!choix.length || document.activeElement !== des) return;
+        const r = des.getBoundingClientRect();
+        sugg = h("div", { class: "ach-suggestions", style: { left: `${Math.max(8, r.left)}px`, top: `${r.bottom + 6}px`, minWidth: `${Math.max(300, r.width)}px` } },
+          h("div", { class: "titre" }, "Articles déjà achetés"),
+          choix.map((a) => {
+            const autreCat = bloc.c && a.c && a.c !== bloc.c ? categorie(a.c) : null;
+            return h("div", { class: "ach-sugg", onmousedown: (e) => { e.preventDefault(); if (!e.target.closest(".poubelle")) appliquer(a); } },
+              h("button", { class: "poubelle", type: "button", title: "Retirer cet article de la liste", tabindex: "-1", html: POUBELLE,
+                onmousedown: (e) => {
+                  e.preventDefault(); e.stopPropagation();
+                  articles = retirerArticle(articles, a.d); sauverArticles();
+                  toast(`« ${a.d} » retiré de la liste`);
+                  majSugg();
+                } }),
+              h("span", { class: "t" }, a.d),
+              autreCat ? h("span", { class: "cat", style: { "--cat": autreCat.c }, title: "Catégorie de son dernier achat" }, autreCat.l) : null,
+              h("span", { class: "lbs" }, ...pastillesLabels(a.l)),
+              h("span", { class: "px", title: a.der ? `Dernier achat le ${long(a.der)}` : "" }, prixCourt(a.p)));
+          }));
+        document.body.append(sugg);
+        const hh = sugg.offsetHeight;
+        if (r.bottom + 6 + hh > window.innerHeight - 8) sugg.style.top = `${Math.max(8, r.top - hh - 6)}px`;
+      };
+      des.addEventListener("focus", majSugg);
+      des.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== des) fermerSugg(); }, 0));
+      des.addEventListener("change", () => { // désignation connue tapée en entier : on reprend ses labels si la ligne n'en a pas
+        const a = trouverArticle(articles, des.value);
+        if (a && !x.l.length) { x.l = [...a.l]; majLigne(); garder(); }
+        prixPrecedent(a);
+      });
+
       const bulle = h("button", { class: "ach-bulle", type: "button", "data-id": id, title: "Labels (bio, local, label rouge…)",
         html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
         onclick: () => ouvrirLabels(bulle, x, majLigne) });
@@ -146,13 +220,22 @@ export async function render(page, { store, setSubtitle }) {
         const der = bloc.lignes.at(-1);
         if (der.d || der.ht !== "") { const n = ligneVide(); bloc.lignes.push(n); corps.append(ligne(n)); numeroter(); }
       };
-      des.addEventListener("input", () => { x.d = des.value; des.classList.remove("erreur"); majLigne(); auBesoinNouvelle(); garder(); });
+      des.addEventListener("input", () => { x.d = des.value; des.classList.remove("erreur"); majLigne(); auBesoinNouvelle(); garder(); majSugg(); });
       mt.addEventListener("input", () => {
         x.ht = mt.value; const v = lireMontant(mt.value);
         mt.classList.toggle("erreur", Number.isNaN(v)); majLigne(); majTotal(); auBesoinNouvelle(); garder();
       });
       mt.addEventListener("blur", () => { const v = lireMontant(mt.value); if (v != null && !Number.isNaN(v)) { mt.value = x.ht = v.toFixed(2).replace(".", ","); garder(); } });
-      des.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); mt.focus(); } });
+      des.addEventListener("keydown", (e) => {
+        if (sugg && e.key === "ArrowDown") { e.preventDefault(); actif = (actif + 1) % choix.length; surligner(); }
+        else if (sugg && e.key === "ArrowUp") { e.preventDefault(); actif = (actif - 1 + choix.length) % choix.length; surligner(); }
+        else if (sugg && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fermerSugg(); }
+        else if (e.key === "Enter") {
+          e.preventDefault();
+          if (sugg && actif >= 0) appliquer(choix[actif]);
+          else { fermerSugg(); des.dispatchEvent(new Event("change")); mt.focus(); }
+        }
+      });
       mt.addEventListener("keydown", (e) => {
         if (e.key !== "Enter") return;
         e.preventDefault();
@@ -182,7 +265,7 @@ export async function render(page, { store, setSubtitle }) {
     return carte;
   }
   function dessinerBlocs() {
-    fermerPopup();
+    fermerPopup(); fermerSugg();
     zoneBlocs.replaceChildren(...etat.blocs.map(dessinerBloc));
     majTotaux();
   }
@@ -238,6 +321,8 @@ export async function render(page, { store, setSubtitle }) {
     btnEnvoyer.replaceChildren(h("span", { class: "spinner" }), "Envoi…");
     try {
       await store.enregistrerFacture({ id: idFacture(etat.date), date: etat.date, fournisseur: etat.fournisseur, lignes });
+      articles = ajouterAchats(articles, etat.date, lignes);
+      sauverArticles();
       const total = lignes.reduce((a, x) => a + x.ht, 0);
       toast(`Facture enregistrée : ${lignes.length} ligne${lignes.length > 1 ? "s" : ""}, ${eur(total)} HT`);
       reinitialiser(true);
@@ -261,5 +346,5 @@ export async function render(page, { store, setSubtitle }) {
     h("div", { class: "ach-barre" }, h("span", { class: "ach-note" }, "La saisie est gardée sur cet ordinateur tant qu'elle n'est pas envoyée."),
       h("span", { class: "spacer" }), btnVider, btnEnvoyer));
   dessinerBlocs();
-  return { destroy: () => { fermerPopup(); pref.set(BROUILLON, etat.blocs.some((b) => b.lignes.some((x) => x.d || x.ht !== "")) || etat.fournisseur ? etat : null); } };
+  return { destroy: () => { fermerPopup(); fermerSugg(); window.removeEventListener("scroll", fermerSugg, true); pref.set(BROUILLON, etat.blocs.some((b) => b.lignes.some((x) => x.d || x.ht !== "")) || etat.fournisseur ? etat : null); } };
 }

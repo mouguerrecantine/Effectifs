@@ -213,3 +213,24 @@ a.eg-lien:hover { color: var(--text); }
 .eg-statique .eg-arc, .eg-statique .eg-obj, .eg-statique .eg-item { transition: none; animation: none; opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .eg-arc { transition: none; } .eg-obj, .eg-item { animation: none; opacity: 1; } }
 .mc-format { display: grid; gap: 6px; }
+
+/* ---------- Saisie facture : suggestions de la désignation (articles déjà achetés) ---------- */
+.ach-suggestions {
+  position: fixed; z-index: 90; max-width: min(620px, calc(100vw - 16px)); max-height: 340px; overflow-y: auto; padding: 6px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg);
+  animation: rise .18s var(--ease) both;
+}
+.ach-suggestions .titre { padding: 4px 8px 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); }
+.ach-sugg { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+.ach-sugg:hover, .ach-sugg.actif { background: var(--primary-soft); }
+.ach-sugg .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ach-sugg .lbs { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.ach-sugg .px { min-width: 68px; text-align: right; color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ach-sugg .cat { padding: 1px 7px; border-radius: 999px; font-size: 11px; white-space: nowrap; color: var(--muted);
+  border: 1px solid color-mix(in srgb, var(--cat) 45%, transparent); background: color-mix(in srgb, var(--cat) 12%, transparent); }
+.ach-sugg .poubelle {
+  flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 3px;
+  border: 0; border-radius: 6px; background: transparent; color: var(--danger); cursor: pointer; opacity: .7;
+}
+.ach-sugg .poubelle svg { width: 14px; height: 14px; }
+.ach-sugg .poubelle:hover { opacity: 1; background: var(--danger-soft); }

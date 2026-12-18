@@ -183,6 +183,14 @@ service cloud.firestore {
         && request.resource.data.cantineId is int
         && request.resource.data.maj == request.time;
     }
+    // Articles déjà achetés (suggestions de la désignation dans la saisie facture).
+    match /achatsArticles/{id} {
+      allow read: if isAcheteur();
+      allow write: if isAcheteur() && id == 'params'
+        && request.resource.data.keys().hasOnly(['articles', 'maj'])
+        && request.resource.data.articles is list && request.resource.data.articles.size() <= 3000
+        && request.resource.data.maj == request.time;
+    }
 
     // France Agrimer (fruits et lait à l'école) : effectifs par école et par cycle, un document par jour.
     // Réservé au compte acheteur.

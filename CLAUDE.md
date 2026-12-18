@@ -72,6 +72,7 @@ css/menus.css            styles du menu (couleurs explicites, pas de color-mix :
 assets/menus/            logos des labels (fait maison, bio, bio & local, poisson frais, Herriko) + mairie, Ecocert, TBE
 js/vendor/html2canvas.min.js  export PNG du menu (html2canvas 1.4.1, chargé à la demande)
 js/achats/egalim.js      achats EGalim (pur) : labels, catégories Ma cantine, type/famille EGalim, indicateurs du Bilan, lignes Ma cantine
+js/achats/articles.js    articles déjà achetés (pur) : liste, ajout après une facture, suggestions de la désignation, retrait
 js/achats/bilan-achats.js  calcul + onglet « Achats EGalim » du bilan (loupes mois par mois) + feuille Excel
 js/views/achats-*.js     Saisie facture, Achats saisis (liste/filtres/suppression), commun (fournisseurs, pastilles)
 js/views/ma-cantine.js   export de date à date au format MA CANTINE (Excel, « Enregistrer sous »)
@@ -123,6 +124,7 @@ Un document **par jour**, identifiant = date `AAAA-MM-JJ` (pas de doublon possib
 | `recapConfig/params` | Récapitulatif fournisseurs : `fournisseurs[{id, nom (onglet), raison, adresse, siret}]` (≤ 60, identité **commune aux deux écoles**) + `ecoles{b, e: {raison, adresse, siret}}` (destinataires) — acheteur seulement |
 | `recapLignes/{b\|e}_{idFournisseur}` | un tableau par école et par fournisseur : `ecole, four, lignes[{p: dénomination, q: qualité, f: n° forfait, d: date AAAA-MM-JJ ou "", r: bordereau, n: quantité, u: KG\|L}]` (≤ 1000, ordre de saisie) — acheteur seulement |
 | `achatsConfig/params` | `fournisseurs[]` (≤ 500), `cantineId` (39838 par défaut) |
+| `achatsArticles/params` | articles déjà achetés (suggestions de la désignation) : `articles[{d, c, l[labels], p: dernier prix HT, n: nb d'achats, der: date}]` (≤ 3000, une entrée par désignation sans accents/majuscules) — acheteur seulement ; pas dans les sauvegardes (reconstruite depuis les factures si absente) |
 | `config/menus` | logos de la mise en page : `gauche, droite, pied` (ids `asset:…` ou `img:<id>`) + `masques` (plats retirés de la bibliothèque) |
 
 Tous les documents ont `date` (string) et `maj` (serverTimestamp). Chargement par année :
@@ -263,6 +265,12 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et 
    fournisseur… »), puis un bloc par catégorie Ma cantine (Désignation, Coût HT, bulle → popup des 10 labels à cocher :
    BIO, LABEL_ROUGE, AOCAOP, IGP, HVE, PECHE_DURABLE, RUP, FERMIER, FRANCE, LOCAL ; aucun ou plusieurs ; type EGalim affiché),
    « + Ajouter une autre catégorie », « Enregistrer et envoyer ». Brouillon gardé dans le navigateur. Avoirs (montants négatifs) acceptés.
+   **Désignation = saisie intelligente** (comme la bibliothèque de plats des Menus, `js/achats/articles.js`) : dès 2 lettres, liste « Articles déjà
+   achetés » (tous les mots tapés, articles de la catégorie du tableau en premier, puis début de mot, plus achetés, plus récents ; catégorie affichée
+   si différente ; labels ; dernier prix) ; ↑/↓ + Entrée ou clic = reprendre la désignation **et ses labels** (et la catégorie si le tableau n'en a pas),
+   curseur dans le montant (dernier prix en texte d'aide) ; désignation connue tapée en entier = ses labels si la ligne n'en a pas. Chaque facture envoyée
+   ajoute / met à jour ses articles (dernière catégorie, labels, prix ; avoirs ignorés). **Poubelle rouge** à gauche d'une suggestion = retirer l'article
+   de la liste (il revient s'il est de nouveau acheté). 1re ouverture : liste construite depuis toutes les factures déjà saisies (lignes historiques exclues).
    Type EGalim : bio > SIQO (LR/AOP/IGP) > HVE/fermier/pêche durable > local > conventionnel (± « ET local ») ;
    **macro corrigée** : FERMIER compte dans « HVE + fermier + pêche durable » ; viande sans FRANCE ni LOCAL = « Viandes et volailles hors FR ».
    **Achats saisis** : filtres (dates, fournisseur, catégorie, type, recherche), total, sélection multiple, suppression.
