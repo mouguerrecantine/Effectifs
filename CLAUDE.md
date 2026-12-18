@@ -276,11 +276,12 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et 
    **Achats saisis** : filtres (dates, fournisseur, catégorie, type, recherche), total, sélection multiple, suppression.
    **Ma cantine** : période de date à date (raccourcis), aperçu, export `MA_CANTINE_AAAA-MM-JJ.xlsx` feuille « MA CANTINE », import « par ID »
    de Ma cantine, vérifié contre les schémas officiels (`data/schemas/imports/achats_id.json` / `achats_id_old.json` du dépôt public
-   `betagouv/ma-cantine`). **Nouveau format par défaut** (en place depuis 2026, seul accepté après la campagne de télédéclaration 2027, donc
-   obligatoire pour les achats 2027) : cantine_id, description, fournisseur, date, prix_ht, famille_produits, categories_egalim (BIO, LABEL_ROUGE,
-   AOCAOP, IGP, HVE, PECHE_DURABLE, RUP, FERMIER), origine (FRANCE si France ou Local), est_circuit_court (NON), est_local (OUI/NON),
-   definition_local (DEPARTEMENT si local), definition_local_km. **Ancien format** (colonnes de la macro : …, caracteristiques, definition_local)
-   au choix jusqu'au 31/03/2027 (`eff.maCantine.format`), puis masqué. Ma cantine refuse prix_ht ≤ 0 et rejette alors **tout le fichier** :
+   `betagouv/ma-cantine`). **Par défaut : la matrice habituelle de la macro** (8 colonnes : cantine_id, description, fournisseur, date, prix_ht,
+   famille_produits, caracteristiques, definition_local) — **choix de l'utilisateur** : sa page d'import Ma cantine refuse le nouveau format
+   (« 4 colonnes supplémentaires », « categories_egalim au lieu de caracteristiques »), vu le 18/12/2026. Au choix (`eff.maCantine.format2`) :
+   « Nouveau format Ma cantine » (12 colonnes : …, categories_egalim (BIO, LABEL_ROUGE, AOCAOP, IGP, HVE, PECHE_DURABLE, RUP, FERMIER),
+   origine (FRANCE si France ou Local), est_circuit_court (NON), est_local (OUI/NON), definition_local (DEPARTEMENT si local), definition_local_km),
+   à n'utiliser que si Ma cantine le demande (annoncé obligatoire après la campagne 2027). Ma cantine refuse prix_ht ≤ 0 et rejette alors **tout le fichier** :
    `preparerMaCantine` (egalim.js) déduit chaque avoir des achats de même catégorie et mêmes labels (même facture, puis même fournisseur,
    puis plus gros montant ; description « (avoir déduit) »), signale ceux qui ne peuvent pas l'être (laissés hors du fichier) et écarte les lignes à 0 € ;
    désignation vide = nom de la catégorie ;
