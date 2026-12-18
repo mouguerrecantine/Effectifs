@@ -212,7 +212,6 @@ a.eg-lien:hover { color: var(--text); }
 .eg-vide p { margin: 0; max-width: 260px; font-size: 13px; }
 .eg-statique .eg-arc, .eg-statique .eg-obj, .eg-statique .eg-item { transition: none; animation: none; opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .eg-arc { transition: none; } .eg-obj, .eg-item { animation: none; opacity: 1; } }
-.mc-format { display: grid; gap: 6px; }
 
 /* ---------- Saisie facture : suggestions de la désignation (articles déjà achetés) ---------- */
 .ach-suggestions {

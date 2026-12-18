@@ -1,8 +1,8 @@
 // Ma cantine : export des achats d'une période au format d'import des achats de Ma cantine (par identifiant de cantine).
-// Par défaut : matrice de la macro (8 colonnes, caracteristiques + definition_local), celle qu'attend la page d'import utilisée
-// par l'utilisateur ; « Nouveau format » Ma cantine (categories_egalim, origine, est_local…) au choix. Avoirs déduits (preparerMaCantine).
+// Toujours la matrice de la macro (8 colonnes, caracteristiques + definition_local), celle qu'attend la page d'import utilisée
+// par l'utilisateur (le « nouveau format » à 12 colonnes reste dans egalim.js, sans bouton). Avoirs déduits (preparerMaCantine).
 // Fenêtre « Enregistrer sous » (Chrome / Edge), sinon téléchargement. Les factures exportées sont marquées (date d'export).
-import { h, icon, toast, confirmer, eur, fmt, pref } from "../ui.js";
+import { h, icon, toast, confirmer, eur, fmt } from "../ui.js";
 import { iso, today, short, long } from "../dates.js";
 import { FORMATS_MA_CANTINE, lignesPlates, lignesMaCantine, preparerMaCantine } from "../achats/egalim.js";
 import { chargerConfig } from "./achats-commun.js";
@@ -71,14 +71,8 @@ export async function render(page, { store, setSubtitle }) {
   const sansExportees = h("input", { type: "checkbox", class: "switch", id: "mc-sans-exp" });
   const raccourci = (lib, a, b) => h("button", { class: "chip", onclick: () => { du.value = a; au.value = b; charger(); } }, lib);
   const tri = Math.floor(m / 3);
-  // Format du fichier : la matrice de la macro par défaut (choix de l'utilisateur : c'est celle qu'attend sa page d'import Ma cantine).
-  let format = pref.get("maCantine.format2", "ancien") === "nouveau" ? "nouveau" : "ancien";
-  const chipsFormat = h("div", { class: "chips" });
-  const dessinerFormat = () => chipsFormat.replaceChildren(
-    h("button", { class: `chip ${format === "ancien" ? "active" : ""}`, onclick: () => choisirFormat("ancien") }, "Matrice habituelle (8 colonnes)"),
-    h("button", { class: `chip ${format === "nouveau" ? "active" : ""}`, onclick: () => choisirFormat("nouveau") }, "Nouveau format Ma cantine (12 colonnes)"));
-  const choisirFormat = (f) => { format = f; pref.set("maCantine.format2", f); dessinerFormat(); dessiner(); };
-  dessinerFormat();
+  // Format du fichier : la matrice de la macro (choix de l'utilisateur, c'est celle qu'attend sa page d'import Ma cantine).
+  const format = "ancien";
 
   const resume = h("div", { class: "mc-periode" });
   const apercu = h("div", {});
@@ -188,9 +182,6 @@ export async function render(page, { store, setSubtitle }) {
           raccourci("Trimestre dernier", debutMois(y, tri * 3 - 3), finMois(y, tri * 3 - 1)),
           raccourci(`Année ${y}`, `${y}-01-01`, today())),
         h("label", { class: "switch-row", for: "mc-sans-exp" }, sansExportees, h("span", {}, h("b", {}, "Exclure les lignes déjà exportées"))),
-        h("div", { class: "mc-format" }, h("span", { class: "ach-lab" }, "Format du fichier"), chipsFormat,
-          h("p", { class: "note", style: { margin: 0 } }, "Matrice habituelle : cantine_id, description, fournisseur, date, prix_ht, famille_produits, caracteristiques, definition_local. ",
-            "Le nouveau format (categories_egalim, origine, est_local…) ne sert que si Ma cantine le demande sur sa page d'import.")),
         h("div", { class: "divider", style: { margin: "4px 0" } }),
         resume,
         btnExport,

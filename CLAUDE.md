@@ -278,8 +278,8 @@ de 16 px reste visible (clic = rouvrir). Se replie tout seul sur « Menus » et 
    de Ma cantine, vérifié contre les schémas officiels (`data/schemas/imports/achats_id.json` / `achats_id_old.json` du dépôt public
    `betagouv/ma-cantine`). **Par défaut : la matrice habituelle de la macro** (8 colonnes : cantine_id, description, fournisseur, date, prix_ht,
    famille_produits, caracteristiques, definition_local) — **choix de l'utilisateur** : sa page d'import Ma cantine refuse le nouveau format
-   (« 4 colonnes supplémentaires », « categories_egalim au lieu de caracteristiques »), vu le 18/12/2026. Au choix (`eff.maCantine.format2`) :
-   « Nouveau format Ma cantine » (12 colonnes : …, categories_egalim (BIO, LABEL_ROUGE, AOCAOP, IGP, HVE, PECHE_DURABLE, RUP, FERMIER),
+   (« 4 colonnes supplémentaires », « categories_egalim au lieu de caracteristiques »), vu le 18/12/2026. **Plus de bouton de choix** (retiré à la demande de l'utilisateur) ;
+   le « nouveau format » reste codé dans `egalim.js` (`lignesMaCantine(…, "nouveau")`, `FORMATS_MA_CANTINE.nouveau`) pour le jour où Ma cantine l'exigera (12 colonnes : …, categories_egalim (BIO, LABEL_ROUGE, AOCAOP, IGP, HVE, PECHE_DURABLE, RUP, FERMIER),
    origine (FRANCE si France ou Local), est_circuit_court (NON), est_local (OUI/NON), definition_local (DEPARTEMENT si local), definition_local_km),
    à n'utiliser que si Ma cantine le demande (annoncé obligatoire après la campagne 2027). Ma cantine refuse prix_ht ≤ 0 et rejette alors **tout le fichier** :
    `preparerMaCantine` (egalim.js) déduit chaque avoir des achats de même catégorie et mêmes labels (même facture, puis même fournisseur,
